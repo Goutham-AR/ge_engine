@@ -3,6 +3,8 @@ add_executable(gengine_tests
     test_version.cc
     test_log.cc
     test_assert.cc
+    test_timer.cc
+    test_frame_stats.cc
 )
 
 target_link_libraries(gengine_tests PRIVATE gengine doctest::doctest)

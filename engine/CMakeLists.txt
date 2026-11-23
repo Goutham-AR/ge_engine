@@ -1,6 +1,7 @@
 add_library(gengine STATIC
     src/core/version.cc
     src/core/log.cc
+    src/core/frame_stats.cc
 )
 
 target_include_directories(gengine PUBLIC include)
