@@ -1,0 +1,68 @@
+#include <doctest/doctest.h>
+
+#include "gengine/platform/input.hh"
+
+TEST_CASE("a key press is 'down' and 'pressed' for the frame it happened") {
+    ge::InputState input;
+    input.set_key(ge::Key::W, true);
+
+    CHECK(input.is_down(ge::Key::W));
+    CHECK(input.was_pressed(ge::Key::W));
+    CHECK_FALSE(input.was_released(ge::Key::W));
+}
+
+TEST_CASE("the pressed edge clears on the next frame but the key stays down") {
+    ge::InputState input;
+    input.set_key(ge::Key::W, true);
+    input.begin_frame();
+
+    CHECK(input.is_down(ge::Key::W));
+    CHECK_FALSE(input.was_pressed(ge::Key::W));
+}
+
+TEST_CASE("releasing a key produces a released edge for one frame") {
+    ge::InputState input;
+    input.set_key(ge::Key::Space, true);
+    input.begin_frame();
+    input.set_key(ge::Key::Space, false);
+
+    CHECK_FALSE(input.is_down(ge::Key::Space));
+    CHECK(input.was_released(ge::Key::Space));
+
+    input.begin_frame();
+    CHECK_FALSE(input.was_released(ge::Key::Space));
+}
+
+TEST_CASE("setting an already-down key down again does not create a new pressed edge") {
+    ge::InputState input;
+    input.set_key(ge::Key::A, true);
+    input.begin_frame();
+    input.set_key(ge::Key::A, true);
+
+    CHECK_FALSE(input.was_pressed(ge::Key::A));
+}
+
+TEST_CASE("unknown and out-of-range keys are ignored safely") {
+    ge::InputState input;
+    input.set_key(ge::Key::Unknown, true);
+    input.set_key(static_cast<ge::Key>(100000), true);
+
+    CHECK_FALSE(input.is_down(ge::Key::Unknown));
+    CHECK_FALSE(input.is_down(static_cast<ge::Key>(100000)));
+}
+
+TEST_CASE("mouse buttons and position are tracked") {
+    ge::InputState input;
+    input.set_mouse_button(ge::MouseButton::Left, true);
+    input.set_mouse_position(12.5, 34.0);
+
+    CHECK(input.is_down(ge::MouseButton::Left));
+    CHECK(input.was_pressed(ge::MouseButton::Left));
+    CHECK_FALSE(input.is_down(ge::MouseButton::Right));
+    CHECK(input.mouse_x() == 12.5);
+    CHECK(input.mouse_y() == 34.0);
+
+    input.begin_frame();
+    CHECK(input.is_down(ge::MouseButton::Left));
+    CHECK_FALSE(input.was_pressed(ge::MouseButton::Left));
+}
