@@ -1,0 +1,29 @@
+cmake_minimum_required(VERSION 3.25)
+project(g_engine VERSION 0.1.0 LANGUAGES C CXX) # Version taken for the engine in version.cc
+
+set(CMAKE_CXX_STANDARD 20)
+set(CMAKE_CXX_STANDARD_REQUIRED ON)
+set(CMAKE_CXX_EXTENSIONS OFF)
+set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
+
+if(NOT CMAKE_BUILD_TYPE AND NOT CMAKE_CONFIGURATION_TYPES)
+    set(CMAKE_BUILD_TYPE Debug CACHE STRING "Build type" FORCE)
+endif()
+
+option(GE_ENABLE_ASAN "Build with AddressSanitizer and UBSan" OFF)
+option(GE_BUILD_TESTS "Build unit tests" ON)
+option(GE_BUILD_SANDBOX "Build sandbox demos" ON)
+
+include(cmake/CompilerSettings.cmake)
+
+add_subdirectory(external)
+add_subdirectory(engine)
+
+if(GE_BUILD_SANDBOX)
+    add_subdirectory(sandbox)
+endif()
+
+if(GE_BUILD_TESTS)
+    enable_testing()
+    add_subdirectory(tests)
+endif()

@@ -1,0 +1,12 @@
+# Sanitizers are applied globally so every target (and its dependencies) is
+# instrumented consistently; mixing instrumented and plain code is error-prone.
+if(GE_ENABLE_ASAN)
+    add_compile_options(-fsanitize=address,undefined -fno-omit-frame-pointer)
+    add_link_options(-fsanitize=address,undefined)
+endif()
+
+# Warnings are applied per target, only to OUR code (not to GLFW/glad).
+function(ge_target_options target)
+    target_compile_options(${target} PRIVATE
+        -Wall -Wextra -Wpedantic -Wshadow -Wconversion)
+endfunction()

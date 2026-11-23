@@ -1,0 +1,6 @@
+[submodule "external/glfw"]
+	path = external/glfw
+	url = https://github.com/glfw/glfw
+[submodule "external/doctest"]
+	path = external/doctest
+	url = https://github.com/doctest/doctest
