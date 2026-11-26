@@ -12,3 +12,6 @@ if(GE_BUILD_TESTS)
     target_include_directories(doctest SYSTEM INTERFACE ${CMAKE_CURRENT_SOURCE_DIR}/doctest)
     add_library(doctest::doctest ALIAS doctest)
 endif()
+
+# --- glad: vendored, generated with: glad --api="gl:core=4.1" --extensions="" c ---
+add_subdirectory(glad)
