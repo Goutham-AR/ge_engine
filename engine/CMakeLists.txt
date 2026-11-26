@@ -2,9 +2,11 @@ add_library(gengine STATIC
     src/core/version.cc
     src/core/log.cc
     src/core/frame_stats.cc
+    src/core/fixed_stepper.cc
     src/platform/input.cc
     src/platform/window.cc
     src/renderer/opengl/gl_api.cc
+    src/runtime/application.cc
 )
 
 target_include_directories(gengine PUBLIC include)

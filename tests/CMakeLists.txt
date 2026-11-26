@@ -6,6 +6,7 @@ add_executable(gengine_tests
     test_timer.cc
     test_frame_stats.cc
     test_input_state.cc
+    test_fixed_stepper.cc
 )
 
 target_link_libraries(gengine_tests PRIVATE gengine doctest::doctest)
