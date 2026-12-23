@@ -1,3 +1,4 @@
 add_subdirectory(hello_runtime)
 add_subdirectory(hello_clear)
 add_subdirectory(hello_triangle)
+add_subdirectory(spinning_cube)

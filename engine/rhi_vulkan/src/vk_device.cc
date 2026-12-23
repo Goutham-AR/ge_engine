@@ -12,6 +12,7 @@
 
 #include "gengine/core/assert.hh"
 #include "gengine/core/log.hh"
+#include "gengine/core/profile.hh"
 #include "gengine/rhi_vulkan/requirements.hh"
 #include "gengine/rhi_vulkan/vulkan_device.hh"
 
@@ -525,6 +526,7 @@ namespace ge::rhi::vulkan {
 
     // Records, submits and waits. Blocking by design: uploads and tests, never per-frame work.
     Result<void> VulkanDevice::submit_immediate(const std::function<void(CommandList&)>& record) {
+        GE_PROFILE_ZONE("rhi::submit_immediate");
         // One shared command buffer: a nested call (e.g. upload_buffer inside `record`) would reset it mid-recording.
         GE_ASSERT(!in_immediate_, "submit_immediate: nested call (no Device resource calls inside `record`)");
         if (const VkResult result = vkResetCommandPool(device_, immediate_pool_, 0); result != VK_SUCCESS) {

@@ -5,6 +5,7 @@
 
 #include "gengine/core/assert.hh"
 #include "gengine/core/log.hh"
+#include "gengine/core/profile.hh"
 #include "vk_device.hh"
 
 namespace ge::rhi::vulkan {
@@ -210,6 +211,7 @@ namespace ge::rhi::vulkan {
     }
 
     Result<std::optional<Frame>> VulkanDevice::begin_frame(u32 framebuffer_width, u32 framebuffer_height) {
+        GE_PROFILE_ZONE("rhi::begin_frame");
         if (!swapchain_) {
             return make_error(ErrorCode::InvalidArgument, "begin_frame: device was created without a surface");
         }
@@ -268,6 +270,7 @@ namespace ge::rhi::vulkan {
     }
 
     Result<void> VulkanDevice::end_frame() {
+        GE_PROFILE_ZONE("rhi::end_frame");
         if (!swapchain_ || !frame_list_) {
             return make_error(ErrorCode::InvalidArgument, "end_frame: no frame is open");
         }

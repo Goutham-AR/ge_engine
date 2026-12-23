@@ -4,6 +4,7 @@
 #include <fstream>
 #include <vector>
 
+#include "gengine/core/profile.hh"
 #include "vk_device.hh"
 
 namespace ge::rhi::vulkan {
@@ -75,6 +76,7 @@ namespace ge::rhi::vulkan {
     }  // namespace
 
     Result<PipelineHandle> VulkanDevice::create_graphics_pipeline(const PipelineDesc& desc) {
+        GE_PROFILE_ZONE("rhi::create_graphics_pipeline");
         if (desc.color_format == Format::Undefined || desc.color_format == Format::D32Float) {
             return make_error(ErrorCode::InvalidArgument, "create_graphics_pipeline: invalid colour format");
         }
