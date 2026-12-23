@@ -4,6 +4,7 @@ ge_add_module(core
         src/log.cc
         src/frame_stats.cc
         src/fixed_stepper.cc
+        src/error.cc
 )
 target_compile_definitions(gengine_core PRIVATE GE_VERSION="${PROJECT_VERSION}")
 
@@ -15,4 +16,5 @@ ge_add_module_tests(core
         tests/test_timer.cc
         tests/test_frame_stats.cc
         tests/test_fixed_stepper.cc
+        tests/test_error.cc
 )

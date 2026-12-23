@@ -10,4 +10,5 @@ ge_add_module(platform
 ge_add_module_tests(platform
     SOURCES
         tests/test_input_state.cc
+        tests/test_window_config.cc
 )

@@ -2,8 +2,6 @@
 
 #include <GLFW/glfw3.h>
 
-#include <stdexcept>
-
 #include "gengine/core/log.hh"
 
 // Our Key enum copies GLFW's numbering. Prove it at compile time instead of trusting it.
@@ -36,52 +34,66 @@ namespace ge {
         }
     }  // namespace
 
-    Window::Window(const WindowConfig& config) {
+    Result<std::unique_ptr<Window>> Window::create(const WindowConfig& config) {
+        if (config.width <= 0 || config.height <= 0) {
+            return make_error(ErrorCode::InvalidArgument, "Window size must be positive, got {}x{}", config.width,
+                              config.height);
+        }
+
         if (g_window_count == 0) {
             glfwSetErrorCallback(glfw_error_callback);
             if (glfwInit() != GLFW_TRUE) {
-                throw std::runtime_error("Failed to initialise GLFW");
+                return make_error(ErrorCode::PlatformError, "Failed to initialise GLFW");
             }
         }
 
         // No client API: the window owns no graphics context. Vulkan attaches its own surface (M3).
         glfwWindowHint(GLFW_CLIENT_API, GLFW_NO_API);
 
-        handle_ = glfwCreateWindow(config.width, config.height, config.title.c_str(), nullptr, nullptr);
-        if (handle_ == nullptr) {
+        GLFWwindow* handle = glfwCreateWindow(config.width, config.height, config.title.c_str(), nullptr, nullptr);
+        if (handle == nullptr) {
+            const char* description = nullptr;
+            glfwGetError(&description);
             if (g_window_count == 0) {
                 glfwTerminate();
             }
-            throw std::runtime_error("Failed to create window");
+            return make_error(ErrorCode::PlatformError, "Failed to create window: {}",
+                              description != nullptr ? description : "unknown GLFW error");
         }
         ++g_window_count;
 
-        // Callbacks are plain C function pointers, so we reach `this` through GLFW's user pointer.
-        // Captureless lambdas inside a member function may touch private members.
-        glfwSetWindowUserPointer(handle_, this);
+        // The constructor is private, so make_unique cannot be used.
+        std::unique_ptr<Window> window(new Window());
+        window->handle_ = handle;
 
-        glfwSetKeyCallback(handle_, [](GLFWwindow* w, int key, int, int action, int) {
+        // Callbacks are plain C function pointers, so we reach the Window through GLFW's user pointer.
+        // Captureless lambdas inside a member function may touch private members.
+        glfwSetWindowUserPointer(handle, window.get());
+
+        glfwSetKeyCallback(handle, [](GLFWwindow* w, int key, int, int action, int) {
             auto* self = static_cast<Window*>(glfwGetWindowUserPointer(w));
             if (action == GLFW_REPEAT) return;  // we track held state ourselves
             self->input_.set_key(static_cast<Key>(key), action == GLFW_PRESS);
         });
 
-        glfwSetMouseButtonCallback(handle_, [](GLFWwindow* w, int button, int action, int) {
+        glfwSetMouseButtonCallback(handle, [](GLFWwindow* w, int button, int action, int) {
             auto* self = static_cast<Window*>(glfwGetWindowUserPointer(w));
             self->input_.set_mouse_button(static_cast<MouseButton>(button), action == GLFW_PRESS);
         });
 
-        glfwSetCursorPosCallback(handle_, [](GLFWwindow* w, double x, double y) {
+        glfwSetCursorPosCallback(handle, [](GLFWwindow* w, double x, double y) {
             auto* self = static_cast<Window*>(glfwGetWindowUserPointer(w));
             self->input_.set_mouse_position(x, y);
         });
 
-        glfwSetFramebufferSizeCallback(handle_, [](GLFWwindow* w, int width, int height) {
+        glfwSetFramebufferSizeCallback(handle, [](GLFWwindow* w, int width, int height) {
             auto* self = static_cast<Window*>(glfwGetWindowUserPointer(w));
             if (self->resize_callback_) {
                 self->resize_callback_(width, height);
             }
         });
+
+        return window;
     }
 
     Window::~Window() {

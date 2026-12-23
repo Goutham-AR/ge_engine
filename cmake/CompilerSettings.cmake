@@ -5,7 +5,7 @@ if(GE_ENABLE_ASAN)
     add_link_options(-fsanitize=address,undefined)
 endif()
 
-# Warnings are applied per target, only to OUR code (not to GLFW/glad).
+# Warnings are applied per target, only to OUR code (not to GLFW).
 function(ge_target_options target)
     target_compile_options(${target} PRIVATE
         -Wall -Wextra -Wpedantic -Wshadow -Wconversion)

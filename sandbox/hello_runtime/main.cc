@@ -1,6 +1,6 @@
-#include <exception>
 #include <format>
 
+#include "gengine/core/error.hh"
 #include "gengine/core/frame_stats.hh"
 #include "gengine/core/log.hh"
 #include "gengine/platform/input.hh"
@@ -12,7 +12,10 @@ namespace {
         HelloRuntime() : ge::Application(make_config()) {}
 
     protected:
-        void on_init() override { ge::Log::info("Press Esc to quit"); }
+        ge::Result<void> on_init() override {
+            ge::Log::info("Press Esc to quit");
+            return {};
+        }
 
         void on_fixed_update(double /*dt*/) override { ++fixed_ticks_; }
 
@@ -40,11 +43,6 @@ namespace {
 }  // namespace
 
 int main() {
-    try {
-        HelloRuntime app;
-        return app.run();
-    } catch (const std::exception& error) {
-        ge::Log::error("Fatal: {}", error.what());
-        return 1;
-    }
+    HelloRuntime app;
+    return app.run();
 }

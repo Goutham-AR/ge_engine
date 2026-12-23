@@ -1,13 +1,15 @@
 #pragma once
 
 #include <functional>
+#include <memory>
 #include <string>
 #include <utility>
 
+#include "gengine/core/error.hh"
 #include "gengine/core/types.hh"
 #include "gengine/platform/input.hh"
 
-// Forward declaration: the GLFW header is only included inside src/platform/.
+// Forward declaration: the GLFW header is only included inside engine/platform/src/.
 struct GLFWwindow;
 
 namespace ge {
@@ -28,8 +30,9 @@ namespace ge {
     public:
         using ResizeCallback = std::function<void(i32 width, i32 height)>;
 
-        // Throws std::runtime_error if GLFW or the window cannot be created.
-        explicit Window(const WindowConfig& config);
+        // Validates the config before touching GLFW. InvalidArgument for a bad size, PlatformError if
+        // GLFW or the window cannot be created.
+        static Result<std::unique_ptr<Window>> create(const WindowConfig& config);
         ~Window();
 
         Window(const Window&) = delete;
@@ -54,6 +57,8 @@ namespace ge {
         void set_resize_callback(ResizeCallback callback) { resize_callback_ = std::move(callback); }
 
     private:
+        Window() = default;
+
         GLFWwindow* handle_ = nullptr;
         InputState input_;
         ResizeCallback resize_callback_;
