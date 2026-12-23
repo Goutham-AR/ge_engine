@@ -86,15 +86,19 @@ namespace ge::scene {
         // True while inside each(); structural changes (create/destroy/add/remove) are then forbidden.
         [[nodiscard]] bool iterating() const { return iterating_ > 0; }
 
-        // Adds T (or replaces an existing T). Null if the entity is stale.
+        // Adds T (or replaces an existing T). Null if the entity is stale. args brace-initialise T, so an aggregate
+        // component may be given only its leading fields; the rest keep their default member initialisers.
         template <typename T, typename... Args>
         T* add(Entity entity, Args&&... args) {
             const u32 id = component_id<T>();
+#pragma GCC diagnostic push
+#pragma GCC diagnostic ignored "-Wmissing-field-initializers"  // trailing fields have defaults (see above)
             if (T* existing = static_cast<T*>(get_raw(entity, id)); existing != nullptr) {
                 *existing = T{std::forward<Args>(args)...};
                 return existing;
             }
             T value{std::forward<Args>(args)...};  // built first: args may refer to the entity's other components
+#pragma GCC diagnostic pop
             return static_cast<T*>(add_raw(entity, id, &value));
         }
 
