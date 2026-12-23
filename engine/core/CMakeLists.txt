@@ -6,6 +6,7 @@ ge_add_module(core
         src/fixed_stepper.cc
         src/error.cc
         src/math/mat4.cc
+        src/math/quat.cc
 )
 target_compile_definitions(gengine_core PRIVATE GE_VERSION="${PROJECT_VERSION}")
 
@@ -20,4 +21,5 @@ ge_add_module_tests(core
         tests/test_error.cc
         tests/test_math_vec.cc
         tests/test_math_mat4.cc
+        tests/test_math_quat.cc
 )
