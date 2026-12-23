@@ -1,0 +1,451 @@
+#include "vk_device.hh"
+
+#include <algorithm>
+#include <array>
+#include <cstring>
+#include <string>
+#include <string_view>
+#include <vector>
+
+#include "gengine/core/log.hh"
+#include "gengine/rhi_vulkan/requirements.hh"
+#include "gengine/rhi_vulkan/vulkan_device.hh"
+
+namespace ge::rhi::vulkan {
+    namespace {
+        constexpr const char* kValidationLayer = "VK_LAYER_KHRONOS_validation";
+        constexpr const char* kPortabilitySubset = "VK_KHR_portability_subset";  // beta header name, spelled out
+
+        std::unexpected<Error> vk_error(std::string_view what, VkResult result) {
+            return make_error(ErrorCode::PlatformError, "{} failed (VkResult {})", what, static_cast<int>(result));
+        }
+
+        bool has_extension(const std::vector<VkExtensionProperties>& extensions, std::string_view name) {
+            return std::ranges::any_of(extensions, [&](const auto& e) { return name == e.extensionName; });
+        }
+
+        std::vector<VkExtensionProperties> device_extensions(VkPhysicalDevice device) {
+            u32 count = 0;
+            vkEnumerateDeviceExtensionProperties(device, nullptr, &count, nullptr);
+            std::vector<VkExtensionProperties> extensions(count);
+            vkEnumerateDeviceExtensionProperties(device, nullptr, &count, extensions.data());
+            return extensions;
+        }
+
+        DeviceFeatures query_features(VkPhysicalDevice device) {
+            VkPhysicalDeviceProperties props{};
+            vkGetPhysicalDeviceProperties(device, &props);
+            DeviceFeatures out{
+                .api_1_3 = props.apiVersion >= VK_API_VERSION_1_3,
+                .has_swapchain_extension = has_extension(device_extensions(device), VK_KHR_SWAPCHAIN_EXTENSION_NAME)};
+            if (!out.api_1_3) {
+                return out;  // 1.2/1.3 feature structs may only be chained on devices that support them.
+            }
+            VkPhysicalDeviceVulkan13Features f13{.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_VULKAN_1_3_FEATURES};
+            VkPhysicalDeviceVulkan12Features f12{.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_VULKAN_1_2_FEATURES,
+                                                 .pNext = &f13};
+            VkPhysicalDeviceFeatures2 features{.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_FEATURES_2, .pNext = &f12};
+            vkGetPhysicalDeviceFeatures2(device, &features);
+            out.dynamic_rendering = f13.dynamicRendering == VK_TRUE;
+            out.synchronization2 = f13.synchronization2 == VK_TRUE;
+            out.descriptor_indexing = f12.descriptorIndexing == VK_TRUE;
+            out.runtime_descriptor_array = f12.runtimeDescriptorArray == VK_TRUE;
+            out.descriptor_binding_partially_bound = f12.descriptorBindingPartiallyBound == VK_TRUE;
+            out.sampled_image_update_after_bind = f12.descriptorBindingSampledImageUpdateAfterBind == VK_TRUE;
+            out.storage_buffer_update_after_bind = f12.descriptorBindingStorageBufferUpdateAfterBind == VK_TRUE;
+            out.variable_descriptor_count = f12.descriptorBindingVariableDescriptorCount == VK_TRUE;
+            out.sampled_image_array_non_uniform_indexing = f12.shaderSampledImageArrayNonUniformIndexing == VK_TRUE;
+            out.storage_buffer_array_non_uniform_indexing = f12.shaderStorageBufferArrayNonUniformIndexing == VK_TRUE;
+            return out;
+        }
+
+        std::unexpected<Error> not_yet(std::string_view what) {
+            return make_error(ErrorCode::Unsupported, "{} is not implemented yet (M3 in progress)", what);
+        }
+    }  // namespace
+
+    Result<std::unique_ptr<Device>> create_device(const DeviceDesc& desc) {
+        auto device = VulkanDevice::create(desc);
+        if (!device) {
+            return std::unexpected(device.error());
+        }
+        return std::unique_ptr<Device>(std::move(*device));
+    }
+
+    Result<std::unique_ptr<VulkanDevice>> VulkanDevice::create(const DeviceDesc& desc) {
+        if (const VkResult result = volkInitialize(); result != VK_SUCCESS) {
+            return make_error(ErrorCode::Unsupported, "Vulkan loader not found (install the LunarG Vulkan SDK)");
+        }
+        std::unique_ptr<VulkanDevice> device(new VulkanDevice());
+        if (auto r = device->create_instance(desc.enable_validation); !r) {
+            return std::unexpected(r.error());
+        }
+        if (auto r = device->pick_physical_device(); !r) {
+            return std::unexpected(r.error());
+        }
+        if (auto r = device->create_logical_device(); !r) {
+            return std::unexpected(r.error());
+        }
+        if (auto r = device->create_allocator(); !r) {
+            return std::unexpected(r.error());
+        }
+        if (auto r = device->create_bindless_layout(); !r) {
+            return std::unexpected(r.error());
+        }
+        return device;
+    }
+
+    VulkanDevice::~VulkanDevice() {
+        if (device_ != VK_NULL_HANDLE) {
+            vkDeviceWaitIdle(device_);
+            deletion_queue_.flush();
+            vkDestroyPipelineLayout(device_, pipeline_layout_, nullptr);
+            vkDestroyDescriptorPool(device_, bindless_pool_, nullptr);
+            vkDestroyDescriptorSetLayout(device_, bindless_layout_, nullptr);
+            if (allocator_ != VK_NULL_HANDLE) {
+                vmaDestroyAllocator(allocator_);
+            }
+            vkDestroyDevice(device_, nullptr);
+        }
+        if (instance_ != VK_NULL_HANDLE) {
+            if (messenger_ != VK_NULL_HANDLE) {
+                vkDestroyDebugUtilsMessengerEXT(instance_, messenger_, nullptr);
+            }
+            vkDestroyInstance(instance_, nullptr);
+        }
+    }
+
+    VKAPI_ATTR VkBool32 VKAPI_CALL VulkanDevice::debug_callback(VkDebugUtilsMessageSeverityFlagBitsEXT severity,
+                                                                VkDebugUtilsMessageTypeFlagsEXT /*types*/,
+                                                                const VkDebugUtilsMessengerCallbackDataEXT* data,
+                                                                void* user_data) {
+        auto* self = static_cast<VulkanDevice*>(user_data);
+        const char* message = data != nullptr && data->pMessage != nullptr ? data->pMessage : "(no message)";
+        if ((severity & VK_DEBUG_UTILS_MESSAGE_SEVERITY_ERROR_BIT_EXT) != 0) {
+            self->validation_errors_.fetch_add(1);
+            Log::error("[vulkan] {}", message);
+        } else if ((severity & VK_DEBUG_UTILS_MESSAGE_SEVERITY_WARNING_BIT_EXT) != 0) {
+            Log::warn("[vulkan] {}", message);
+        }
+        return VK_FALSE;
+    }
+
+    Result<void> VulkanDevice::create_instance(bool enable_validation) {
+        u32 count = 0;
+        vkEnumerateInstanceExtensionProperties(nullptr, &count, nullptr);
+        std::vector<VkExtensionProperties> available(count);
+        vkEnumerateInstanceExtensionProperties(nullptr, &count, available.data());
+
+        std::vector<const char*> extensions = {VK_KHR_PORTABILITY_ENUMERATION_EXTENSION_NAME,
+                                               VK_KHR_SURFACE_EXTENSION_NAME, VK_EXT_METAL_SURFACE_EXTENSION_NAME};
+        if (enable_validation) {
+            extensions.push_back(VK_EXT_DEBUG_UTILS_EXTENSION_NAME);
+        }
+        for (const char* name : extensions) {
+            if (!has_extension(available, name)) {
+                return make_error(ErrorCode::Unsupported, "Vulkan instance extension {} is not available", name);
+            }
+        }
+
+        std::vector<const char*> layers;
+        if (enable_validation) {
+            vkEnumerateInstanceLayerProperties(&count, nullptr);
+            std::vector<VkLayerProperties> available_layers(count);
+            vkEnumerateInstanceLayerProperties(&count, available_layers.data());
+            const bool found = std::ranges::any_of(
+                available_layers, [](const auto& l) { return std::string_view(l.layerName) == kValidationLayer; });
+            if (!found) {
+                return make_error(ErrorCode::Unsupported,
+                                  "{} not found: install the LunarG Vulkan SDK or disable validation",
+                                  kValidationLayer);
+            }
+            layers.push_back(kValidationLayer);
+        }
+
+        const VkDebugUtilsMessengerCreateInfoEXT messenger_info{
+            .sType = VK_STRUCTURE_TYPE_DEBUG_UTILS_MESSENGER_CREATE_INFO_EXT,
+            .messageSeverity =
+                VK_DEBUG_UTILS_MESSAGE_SEVERITY_WARNING_BIT_EXT | VK_DEBUG_UTILS_MESSAGE_SEVERITY_ERROR_BIT_EXT,
+            .messageType = VK_DEBUG_UTILS_MESSAGE_TYPE_GENERAL_BIT_EXT |
+                           VK_DEBUG_UTILS_MESSAGE_TYPE_VALIDATION_BIT_EXT |
+                           VK_DEBUG_UTILS_MESSAGE_TYPE_PERFORMANCE_BIT_EXT,
+            .pfnUserCallback = &VulkanDevice::debug_callback,
+            .pUserData = this,
+        };
+        const VkApplicationInfo app{.sType = VK_STRUCTURE_TYPE_APPLICATION_INFO,
+                                    .pApplicationName = "g_engine",
+                                    .pEngineName = "g_engine",
+                                    .apiVersion = VK_API_VERSION_1_3};
+        const VkInstanceCreateInfo info{
+            .sType = VK_STRUCTURE_TYPE_INSTANCE_CREATE_INFO,
+            .pNext = enable_validation ? &messenger_info : nullptr,  // also catches create/destroy-instance errors
+            .flags = VK_INSTANCE_CREATE_ENUMERATE_PORTABILITY_BIT_KHR,
+            .pApplicationInfo = &app,
+            .enabledLayerCount = static_cast<u32>(layers.size()),
+            .ppEnabledLayerNames = layers.data(),
+            .enabledExtensionCount = static_cast<u32>(extensions.size()),
+            .ppEnabledExtensionNames = extensions.data(),
+        };
+        if (const VkResult result = vkCreateInstance(&info, nullptr, &instance_); result != VK_SUCCESS) {
+            return vk_error("vkCreateInstance", result);
+        }
+        volkLoadInstance(instance_);
+
+        if (enable_validation) {
+            if (const VkResult result =
+                    vkCreateDebugUtilsMessengerEXT(instance_, &messenger_info, nullptr, &messenger_);
+                result != VK_SUCCESS) {
+                return vk_error("vkCreateDebugUtilsMessengerEXT", result);
+            }
+        }
+        return {};
+    }
+
+    Result<void> VulkanDevice::pick_physical_device() {
+        u32 count = 0;
+        vkEnumeratePhysicalDevices(instance_, &count, nullptr);
+        std::vector<VkPhysicalDevice> devices(count);
+        vkEnumeratePhysicalDevices(instance_, &count, devices.data());
+        if (devices.empty()) {
+            return make_error(ErrorCode::Unsupported, "No Vulkan physical device found");
+        }
+
+        VkPhysicalDevice fallback = VK_NULL_HANDLE;
+        std::string rejected;
+        for (VkPhysicalDevice candidate : devices) {
+            VkPhysicalDeviceDriverProperties driver{.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_DRIVER_PROPERTIES};
+            VkPhysicalDeviceProperties2 props{.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_PROPERTIES_2,
+                                              .pNext = &driver};
+            vkGetPhysicalDeviceProperties2(candidate, &props);
+
+            const auto missing = missing_requirements(query_features(candidate));
+            if (!missing.empty()) {
+                rejected += std::string(props.properties.deviceName) + " (" + driver.driverName + ") lacks";
+                for (const auto& name : missing) {
+                    rejected += " " + name;
+                }
+                rejected += "; ";
+                continue;
+            }
+            if (driver.driverID == VK_DRIVER_ID_MOLTENVK) {
+                physical_device_ = candidate;  // the spec's chosen driver wins when several qualify
+                break;
+            }
+            if (fallback == VK_NULL_HANDLE) {
+                fallback = candidate;
+            }
+        }
+        if (physical_device_ == VK_NULL_HANDLE) {
+            physical_device_ = fallback;
+        }
+        if (physical_device_ == VK_NULL_HANDLE) {
+            return make_error(ErrorCode::Unsupported, "No Vulkan device meets the engine requirements: {}", rejected);
+        }
+
+        VkPhysicalDeviceDriverProperties driver{.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_DRIVER_PROPERTIES};
+        VkPhysicalDeviceVulkan12Properties p12{.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_VULKAN_1_2_PROPERTIES,
+                                               .pNext = &driver};
+        VkPhysicalDeviceVulkan11Properties p11{.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_VULKAN_1_1_PROPERTIES,
+                                               .pNext = &p12};
+        VkPhysicalDeviceProperties2 props{.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_PROPERTIES_2, .pNext = &p11};
+        vkGetPhysicalDeviceProperties2(physical_device_, &props);
+        // Each binding is capped by its update-after-bind limit; create_bindless_layout then fits the whole set to
+        // maxPerSetDescriptors (MoltenVK: 1212), which the update-after-bind limits alone do not reveal.
+        bindless_counts_ = {
+            .textures = std::min(kMaxBindlessTextures, p12.maxDescriptorSetUpdateAfterBindSampledImages),
+            .buffers = std::min(kMaxBindlessBuffers, p12.maxDescriptorSetUpdateAfterBindStorageBuffers),
+            .samplers = std::min(kMaxBindlessSamplers, p12.maxDescriptorSetUpdateAfterBindSamplers)};
+        max_per_set_descriptors_ = p11.maxPerSetDescriptors;
+        has_portability_subset_ = has_extension(device_extensions(physical_device_), kPortabilitySubset);
+        Log::info("Vulkan device: {} ({} {})", props.properties.deviceName, driver.driverName, driver.driverInfo);
+        return {};
+    }
+
+    Result<void> VulkanDevice::create_logical_device() {
+        u32 count = 0;
+        vkGetPhysicalDeviceQueueFamilyProperties(physical_device_, &count, nullptr);
+        std::vector<VkQueueFamilyProperties> families(count);
+        vkGetPhysicalDeviceQueueFamilyProperties(physical_device_, &count, families.data());
+        const auto graphics =
+            std::ranges::find_if(families, [](const auto& f) { return (f.queueFlags & VK_QUEUE_GRAPHICS_BIT) != 0; });
+        if (graphics == families.end()) {
+            return make_error(ErrorCode::Unsupported, "Vulkan device has no graphics queue");
+        }
+        queue_family_ = static_cast<u32>(graphics - families.begin());
+
+        const float priority = 1.0f;
+        const VkDeviceQueueCreateInfo queue_info{.sType = VK_STRUCTURE_TYPE_DEVICE_QUEUE_CREATE_INFO,
+                                                 .queueFamilyIndex = queue_family_,
+                                                 .queueCount = 1,
+                                                 .pQueuePriorities = &priority};
+
+        std::vector<const char*> extensions = {VK_KHR_SWAPCHAIN_EXTENSION_NAME};
+        if (has_portability_subset_) {
+            extensions.push_back(kPortabilitySubset);  // mandatory when the driver exposes it (MoltenVK)
+        }
+
+        VkPhysicalDeviceVulkan13Features f13{.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_VULKAN_1_3_FEATURES,
+                                             .synchronization2 = VK_TRUE,
+                                             .dynamicRendering = VK_TRUE};
+        VkPhysicalDeviceVulkan12Features f12{.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_VULKAN_1_2_FEATURES,
+                                             .pNext = &f13,
+                                             .descriptorIndexing = VK_TRUE,
+                                             .shaderSampledImageArrayNonUniformIndexing = VK_TRUE,
+                                             .shaderStorageBufferArrayNonUniformIndexing = VK_TRUE,
+                                             .descriptorBindingSampledImageUpdateAfterBind = VK_TRUE,
+                                             .descriptorBindingStorageBufferUpdateAfterBind = VK_TRUE,
+                                             .descriptorBindingPartiallyBound = VK_TRUE,
+                                             .descriptorBindingVariableDescriptorCount = VK_TRUE,
+                                             .runtimeDescriptorArray = VK_TRUE};
+        const VkPhysicalDeviceFeatures2 features{.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_FEATURES_2, .pNext = &f12};
+        const VkDeviceCreateInfo info{.sType = VK_STRUCTURE_TYPE_DEVICE_CREATE_INFO,
+                                      .pNext = &features,
+                                      .queueCreateInfoCount = 1,
+                                      .pQueueCreateInfos = &queue_info,
+                                      .enabledExtensionCount = static_cast<u32>(extensions.size()),
+                                      .ppEnabledExtensionNames = extensions.data()};
+        if (const VkResult result = vkCreateDevice(physical_device_, &info, nullptr, &device_); result != VK_SUCCESS) {
+            return vk_error("vkCreateDevice", result);
+        }
+        volkLoadDevice(device_);
+        vkGetDeviceQueue(device_, queue_family_, 0, &queue_);
+        return {};
+    }
+
+    Result<void> VulkanDevice::create_allocator() {
+        const VmaVulkanFunctions functions{.vkGetInstanceProcAddr = vkGetInstanceProcAddr,
+                                           .vkGetDeviceProcAddr = vkGetDeviceProcAddr};
+        const VmaAllocatorCreateInfo info{.physicalDevice = physical_device_,
+                                          .device = device_,
+                                          .pVulkanFunctions = &functions,
+                                          .instance = instance_,
+                                          .vulkanApiVersion = VK_API_VERSION_1_3};
+        if (const VkResult result = vmaCreateAllocator(&info, &allocator_); result != VK_SUCCESS) {
+            return vk_error("vmaCreateAllocator", result);
+        }
+        return {};
+    }
+
+    Result<void> VulkanDevice::create_bindless_layout() {
+        constexpr VkDescriptorBindingFlags kFlags =
+            VK_DESCRIPTOR_BINDING_UPDATE_AFTER_BIND_BIT | VK_DESCRIPTOR_BINDING_PARTIALLY_BOUND_BIT;
+        const std::array<VkDescriptorBindingFlags, 3> binding_flags = {kFlags, kFlags, kFlags};
+        const VkDescriptorSetLayoutBindingFlagsCreateInfo flags_info{
+            .sType = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_BINDING_FLAGS_CREATE_INFO,
+            .bindingCount = static_cast<u32>(binding_flags.size()),
+            .pBindingFlags = binding_flags.data()};
+
+        // maxPerSetDescriptors is only a guide: the driver's own answer decides. Try the full budget, then one
+        // less (MoltenVK reserves a slot: it accepts 1211 of its advertised 1212), then shrink by halves.
+        const BindlessCounts desired = bindless_counts_;
+        u32 budget = max_per_set_descriptors_;
+        bool supported = false;
+        std::array<VkDescriptorSetLayoutBinding, 3> bindings{};
+        VkDescriptorSetLayoutCreateInfo layout_info{};
+        for (int attempt = 0; attempt < 8 && !supported; ++attempt) {
+            bindless_counts_ = fit_bindless_counts(desired, budget);
+            bindings = {
+                VkDescriptorSetLayoutBinding{.binding = kBindingTextures,
+                                             .descriptorType = VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE,
+                                             .descriptorCount = bindless_counts_.textures,
+                                             .stageFlags = VK_SHADER_STAGE_ALL},
+                VkDescriptorSetLayoutBinding{.binding = kBindingSamplers,
+                                             .descriptorType = VK_DESCRIPTOR_TYPE_SAMPLER,
+                                             .descriptorCount = bindless_counts_.samplers,
+                                             .stageFlags = VK_SHADER_STAGE_ALL},
+                VkDescriptorSetLayoutBinding{.binding = kBindingBuffers,
+                                             .descriptorType = VK_DESCRIPTOR_TYPE_STORAGE_BUFFER,
+                                             .descriptorCount = bindless_counts_.buffers,
+                                             .stageFlags = VK_SHADER_STAGE_ALL},
+            };
+            layout_info = {.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_CREATE_INFO,
+                           .pNext = &flags_info,
+                           .flags = VK_DESCRIPTOR_SET_LAYOUT_CREATE_UPDATE_AFTER_BIND_POOL_BIT,
+                           .bindingCount = static_cast<u32>(bindings.size()),
+                           .pBindings = bindings.data()};
+            VkDescriptorSetLayoutSupport support{.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_SUPPORT};
+            vkGetDescriptorSetLayoutSupport(device_, &layout_info, &support);
+            supported = support.supported == VK_TRUE;
+            budget = attempt == 0 ? budget - 1 : budget / 2;
+        }
+        if (!supported) {
+            return make_error(ErrorCode::Unsupported, "No bindless descriptor layout size is supported by this device");
+        }
+        Log::info("Bindless set: {} textures, {} buffers, {} samplers", bindless_counts_.textures,
+                  bindless_counts_.buffers, bindless_counts_.samplers);
+        if (const VkResult result = vkCreateDescriptorSetLayout(device_, &layout_info, nullptr, &bindless_layout_);
+            result != VK_SUCCESS) {
+            return vk_error("vkCreateDescriptorSetLayout", result);
+        }
+
+        const std::array pool_sizes = {
+            VkDescriptorPoolSize{.type = VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE,
+                                 .descriptorCount = bindless_counts_.textures},
+            VkDescriptorPoolSize{.type = VK_DESCRIPTOR_TYPE_SAMPLER, .descriptorCount = bindless_counts_.samplers},
+            VkDescriptorPoolSize{.type = VK_DESCRIPTOR_TYPE_STORAGE_BUFFER,
+                                 .descriptorCount = bindless_counts_.buffers},
+        };
+        const VkDescriptorPoolCreateInfo pool_info{.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO,
+                                                   .flags = VK_DESCRIPTOR_POOL_CREATE_UPDATE_AFTER_BIND_BIT,
+                                                   .maxSets = 1,
+                                                   .poolSizeCount = static_cast<u32>(pool_sizes.size()),
+                                                   .pPoolSizes = pool_sizes.data()};
+        if (const VkResult result = vkCreateDescriptorPool(device_, &pool_info, nullptr, &bindless_pool_);
+            result != VK_SUCCESS) {
+            return vk_error("vkCreateDescriptorPool", result);
+        }
+
+        const VkDescriptorSetAllocateInfo alloc_info{.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_ALLOCATE_INFO,
+                                                     .descriptorPool = bindless_pool_,
+                                                     .descriptorSetCount = 1,
+                                                     .pSetLayouts = &bindless_layout_};
+        if (const VkResult result = vkAllocateDescriptorSets(device_, &alloc_info, &bindless_set_);
+            result != VK_SUCCESS) {
+            return vk_error("vkAllocateDescriptorSets", result);
+        }
+
+        const VkPushConstantRange push_range{
+            .stageFlags = VK_SHADER_STAGE_ALL, .offset = 0, .size = kMaxPushConstantBytes};
+        const VkPipelineLayoutCreateInfo pipeline_layout_info{.sType = VK_STRUCTURE_TYPE_PIPELINE_LAYOUT_CREATE_INFO,
+                                                              .setLayoutCount = 1,
+                                                              .pSetLayouts = &bindless_layout_,
+                                                              .pushConstantRangeCount = 1,
+                                                              .pPushConstantRanges = &push_range};
+        if (const VkResult result = vkCreatePipelineLayout(device_, &pipeline_layout_info, nullptr, &pipeline_layout_);
+            result != VK_SUCCESS) {
+            return vk_error("vkCreatePipelineLayout", result);
+        }
+        return {};
+    }
+
+    void VulkanDevice::wait_idle() {
+        vkDeviceWaitIdle(device_);
+        deletion_queue_.collect(frame_index_);
+    }
+
+    // Filled in by later M3 tasks (5: resources, 6: frames, 7: pipelines).
+    Result<BufferHandle> VulkanDevice::create_buffer(const BufferDesc&) { return not_yet("create_buffer"); }
+    Result<void> VulkanDevice::upload_buffer(BufferHandle, std::span<const std::byte>, u64) {
+        return not_yet("upload_buffer");
+    }
+    Result<std::span<std::byte>> VulkanDevice::mapped(BufferHandle) { return not_yet("mapped"); }
+    Result<TextureHandle> VulkanDevice::create_texture(const TextureDesc&, std::span<const std::byte>) {
+        return not_yet("create_texture");
+    }
+    Result<SamplerHandle> VulkanDevice::create_sampler(const SamplerDesc&) { return not_yet("create_sampler"); }
+    Result<PipelineHandle> VulkanDevice::create_graphics_pipeline(const PipelineDesc&) {
+        return not_yet("create_graphics_pipeline");
+    }
+    bool VulkanDevice::destroy(BufferHandle) { return false; }
+    bool VulkanDevice::destroy(TextureHandle) { return false; }
+    bool VulkanDevice::destroy(SamplerHandle) { return false; }
+    bool VulkanDevice::destroy(PipelineHandle) { return false; }
+    u32 VulkanDevice::bindless_index(BufferHandle) const { return 0; }
+    u32 VulkanDevice::bindless_index(TextureHandle) const { return 0; }
+    u32 VulkanDevice::bindless_index(SamplerHandle) const { return 0; }
+    Result<std::optional<Frame>> VulkanDevice::begin_frame(u32, u32) { return not_yet("begin_frame"); }
+    Result<void> VulkanDevice::end_frame() { return not_yet("end_frame"); }
+    Result<void> VulkanDevice::submit_immediate(const std::function<void(CommandList&)>&) {
+        return not_yet("submit_immediate");
+    }
+}  // namespace ge::rhi::vulkan

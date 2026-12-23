@@ -1,0 +1,7 @@
+# Scoped to the Vulkan backend only:
+#  - bugprone-invalid-enum-default-initialization: Vulkan C structs are zero-initialised by design
+#    ({.sType = ...}); some contain enums with no zero enumerator, which this check flags.
+#  - bugprone-signed-bitwise: Vulkan flag bits are C enums (int-typed); OR-ing them (A_BIT | B_BIT) is the API's
+#    only idiom and every combination is a valid non-negative mask.
+InheritParentConfig: true
+Checks: "-bugprone-invalid-enum-default-initialization,-bugprone-signed-bitwise"
