@@ -1,8 +1,8 @@
 # Sanitizers are applied globally so every target (and its dependencies) is
 # instrumented consistently; mixing instrumented and plain code is error-prone.
 if(GE_ENABLE_ASAN)
-    add_compile_options(-fsanitize=address,undefined -fno-omit-frame-pointer)
-    add_link_options(-fsanitize=address,undefined)
+    add_compile_options(-fsanitize=address,undefined -fno-sanitize-recover=undefined -fno-omit-frame-pointer)
+    add_link_options(-fsanitize=address,undefined -fno-sanitize-recover=undefined)
 endif()
 
 # Warnings are applied per target, only to OUR code (not to GLFW).

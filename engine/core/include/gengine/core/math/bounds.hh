@@ -37,6 +37,7 @@ namespace ge {
         // Because projections flip Y, "bottom"/"top" may be swapped relative to world up.
         std::array<Plane, 6> planes{};
 
+        // With perspective_reverse_z the near/far plane slots swap roles; culling is unaffected.
         // Gribb-Hartmann extraction for depth 0..1 clip space (near plane is row 2, not row 3 + row 2).
         static Frustum from_view_projection(const Mat4& view_projection);
     };

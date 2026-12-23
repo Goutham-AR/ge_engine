@@ -55,12 +55,24 @@ if(GE_CLANG_TIDY_VERSION STREQUAL GE_CLANG_TOOLS_VERSION)
     set(GE_TIDY_SDK_ARG "")
     if(APPLE)
         execute_process(COMMAND xcrun --show-sdk-path
+            RESULT_VARIABLE GE_SDK_RESULT
             OUTPUT_VARIABLE GE_SDK_PATH OUTPUT_STRIP_TRAILING_WHITESPACE)
-        set(GE_TIDY_SDK_ARG "--extra-arg=-isysroot${GE_SDK_PATH}")
+        if(GE_SDK_RESULT EQUAL 0 AND GE_SDK_PATH)
+            set(GE_TIDY_SDK_ARG "--extra-arg=-isysroot${GE_SDK_PATH}")
+        else()
+            set(GE_TIDY_SDK_MISSING TRUE)
+        endif()
     endif()
-    add_custom_target(tidy
-        COMMAND ${GE_CLANG_TIDY} -p ${CMAKE_BINARY_DIR} --warnings-as-errors=* ${GE_TIDY_SDK_ARG} ${GE_TIDY_SOURCES}
-        WORKING_DIRECTORY ${CMAKE_SOURCE_DIR} VERBATIM)
+    if(GE_TIDY_SDK_MISSING)
+        add_custom_target(tidy
+            COMMAND ${CMAKE_COMMAND} -E echo "tidy: 'xcrun --show-sdk-path' failed; install Xcode command line tools (xcode-select --install)"
+            COMMAND ${CMAKE_COMMAND} -E false
+            VERBATIM)
+    else()
+        add_custom_target(tidy
+            COMMAND ${GE_CLANG_TIDY} -p ${CMAKE_BINARY_DIR} --warnings-as-errors=* ${GE_TIDY_SDK_ARG} ${GE_TIDY_SOURCES}
+            WORKING_DIRECTORY ${CMAKE_SOURCE_DIR} VERBATIM)
+    endif()
 else()
     ge_tool_unavailable(tidy "${GE_CLANG_TIDY}" "${GE_CLANG_TIDY_VERSION}")
 endif()

@@ -7,3 +7,5 @@ Checks: "-*,bugprone-*,performance-*,modernize-*,-modernize-use-trailing-return-
 # Matched against full paths. The leading slash matters: "engine/" alone would also match
 # ".../g_engine/external/...", pulling third-party headers (GLFW) into tidy.
 HeaderFilterRegex: "/engine/"
+# Belt and braces: never report on third-party headers even if a path contains /engine/.
+ExcludeHeaderFilterRegex: "/external/"

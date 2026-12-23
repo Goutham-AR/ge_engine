@@ -60,3 +60,13 @@ TEST_CASE("merge and contains") {
     CHECK(contains(m, {1, 3, 4}));
     CHECK_FALSE(contains(m, {1.01f, 1, 1}));
 }
+
+TEST_CASE("box between camera and near plane is culled") {
+    // Camera at z = 5, near plane at z = 4.9. A GL-style near plane (row3 + row2) would wrongly keep this box.
+    CHECK_FALSE(intersects(make_frustum(), Aabb{{-0.01f, -0.01f, 4.92f}, {0.01f, 0.01f, 4.98f}}));
+}
+
+TEST_CASE("boxes far above and below are culled") {
+    CHECK_FALSE(intersects(make_frustum(), box_at({0, 100, 0}, 0.5f)));
+    CHECK_FALSE(intersects(make_frustum(), box_at({0, -100, 0}, 0.5f)));
+}
