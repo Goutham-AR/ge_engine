@@ -1,0 +1,4 @@
+# Vulkan C structs are zero-initialised by design ({.sType = ...}); some (e.g. VkPhysicalDeviceDriverProperties)
+# contain enums with no zero enumerator, which this check flags. Scoped to Vulkan-facing code only.
+InheritParentConfig: true
+Checks: "-bugprone-invalid-enum-default-initialization"

@@ -96,8 +96,7 @@ int main() {  // NOLINT(bugprone-exception-escape)
         return 1;
     }
 
-    const std::array<const char*, 2> extensions = {VK_KHR_PORTABILITY_ENUMERATION_EXTENSION_NAME,
-                                                   VK_KHR_GET_PHYSICAL_DEVICE_PROPERTIES_2_EXTENSION_NAME};
+    const std::array<const char*, 1> extensions = {VK_KHR_PORTABILITY_ENUMERATION_EXTENSION_NAME};
     const VkApplicationInfo app{
         .sType = VK_STRUCTURE_TYPE_APPLICATION_INFO, .pApplicationName = "vk_caps", .apiVersion = VK_API_VERSION_1_3};
     const VkInstanceCreateInfo info{.sType = VK_STRUCTURE_TYPE_INSTANCE_CREATE_INFO,
@@ -106,8 +105,8 @@ int main() {  // NOLINT(bugprone-exception-escape)
                                     .enabledExtensionCount = static_cast<ge::u32>(extensions.size()),
                                     .ppEnabledExtensionNames = extensions.data()};
     VkInstance instance = VK_NULL_HANDLE;
-    if (vkCreateInstance(&info, nullptr, &instance) != VK_SUCCESS) {
-        std::fprintf(stderr, "vk_caps: vkCreateInstance failed\n");
+    if (const VkResult result = vkCreateInstance(&info, nullptr, &instance); result != VK_SUCCESS) {
+        std::fprintf(stderr, "vk_caps: vkCreateInstance failed (VkResult %d)\n", static_cast<int>(result));
         return 1;
     }
     volkLoadInstanceOnly(instance);

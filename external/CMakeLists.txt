@@ -31,6 +31,11 @@ target_compile_options(TracyClient PRIVATE -Wno-deprecated-declarations)
 
 # --- Vulkan: headers, volk (meta-loader, so we never link libvulkan directly) and VMA.
 add_subdirectory(Vulkan-Headers)  # defines Vulkan::Headers
+# Make the Vulkan headers SYSTEM for consumers, like Tracy's, so our warning flags never apply to them.
+get_target_property(_vk_inc Vulkan-Headers INTERFACE_INCLUDE_DIRECTORIES)
+if(_vk_inc)
+    set_target_properties(Vulkan-Headers PROPERTIES INTERFACE_SYSTEM_INCLUDE_DIRECTORIES "${_vk_inc}")
+endif()
 
 add_library(ge_volk STATIC ${CMAKE_CURRENT_SOURCE_DIR}/volk/volk.c)
 target_include_directories(ge_volk SYSTEM PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/volk)
