@@ -88,6 +88,12 @@ namespace ge::rhi::vulkan {
         if (auto r = device->create_instance(desc.enable_validation); !r) {
             return std::unexpected(r.error());
         }
+        if (desc.surface.has_value()) {
+            if (auto r = device->create_surface(*desc.surface); !r) {
+                return std::unexpected(r.error());
+            }
+            device->swapchain_->vsync = desc.vsync;
+        }
         if (auto r = device->pick_physical_device(); !r) {
             return std::unexpected(r.error());
         }
@@ -103,6 +109,14 @@ namespace ge::rhi::vulkan {
         if (auto r = device->create_immediate_context(); !r) {
             return std::unexpected(r.error());
         }
+        if (device->swapchain_) {
+            if (auto r = device->create_frame_slots(); !r) {
+                return std::unexpected(r.error());
+            }
+            if (auto r = device->recreate_swapchain(desc.width, desc.height); !r) {
+                return std::unexpected(r.error());
+            }
+        }
         return device;
     }
 
@@ -110,6 +124,7 @@ namespace ge::rhi::vulkan {
     VulkanDevice::~VulkanDevice() {  // NOLINT(bugprone-exception-escape)
         if (device_ != VK_NULL_HANDLE) {
             vkDeviceWaitIdle(device_);
+            destroy_swapchain();  // its images are in the texture pool but not device-owned
             release_live_resources();
             deletion_queue_.flush();
             vkDestroyFence(device_, immediate_fence_, nullptr);
@@ -123,6 +138,9 @@ namespace ge::rhi::vulkan {
             vkDestroyDevice(device_, nullptr);
         }
         if (instance_ != VK_NULL_HANDLE) {
+            if (swapchain_ && swapchain_->surface != VK_NULL_HANDLE) {
+                vkDestroySurfaceKHR(instance_, swapchain_->surface, nullptr);
+            }
             if (messenger_ != VK_NULL_HANDLE) {
                 vkDestroyDebugUtilsMessengerEXT(instance_, messenger_, nullptr);
             }
@@ -131,7 +149,7 @@ namespace ge::rhi::vulkan {
     }
 
     VKAPI_ATTR VkBool32 VKAPI_CALL VulkanDevice::debug_callback(VkDebugUtilsMessageSeverityFlagBitsEXT severity,
-                                                                VkDebugUtilsMessageTypeFlagsEXT /*types*/,
+                                                                VkDebugUtilsMessageTypeFlagsEXT types,
                                                                 const VkDebugUtilsMessengerCallbackDataEXT* data,
                                                                 void* user_data) {
         auto* self = static_cast<VulkanDevice*>(user_data);
@@ -141,7 +159,12 @@ namespace ge::rhi::vulkan {
             g_process_validation_errors.fetch_add(1);
             Log::error("[vulkan] {}", message);
         } else if ((severity & VK_DEBUG_UTILS_MESSAGE_SEVERITY_WARNING_BIT_EXT) != 0) {
-            Log::warn("[vulkan] {}", message);
+            // GENERAL-only warnings are loader housekeeping (e.g. duplicate layer manifests): trace level.
+            if (types == VK_DEBUG_UTILS_MESSAGE_TYPE_GENERAL_BIT_EXT) {
+                Log::trace("[vulkan] {}", message);
+            } else {
+                Log::warn("[vulkan] {}", message);
+            }
         }
         return VK_FALSE;
     }
@@ -285,7 +308,8 @@ namespace ge::rhi::vulkan {
         const auto graphics =
             std::ranges::find_if(families, [](const auto& f) { return (f.queueFlags & VK_QUEUE_GRAPHICS_BIT) != 0; });
         if (graphics == families.end()) {
-            return make_error(ErrorCode::Unsupported, "Vulkan device has no graphics queue");
+            return make_error(ErrorCode::Unsupported,
+                              "Vulkan device has no graphics queue that can present to the surface");
         }
         queue_family_ = static_cast<u32>(graphics - families.begin());
 
@@ -538,6 +562,4 @@ namespace ge::rhi::vulkan {
         return not_yet("create_graphics_pipeline");
     }
     bool VulkanDevice::destroy(PipelineHandle) { return false; }
-    Result<std::optional<Frame>> VulkanDevice::begin_frame(u32, u32) { return not_yet("begin_frame"); }
-    Result<void> VulkanDevice::end_frame() { return not_yet("end_frame"); }
 }  // namespace ge::rhi::vulkan

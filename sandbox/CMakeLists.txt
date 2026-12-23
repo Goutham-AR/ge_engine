@@ -1,1 +1,2 @@
 add_subdirectory(hello_runtime)
+add_subdirectory(hello_clear)

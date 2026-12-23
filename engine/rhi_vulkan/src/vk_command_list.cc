@@ -67,8 +67,53 @@ namespace ge::rhi::vulkan {
         vkCmdDrawIndexed(cmd_, index_count, 1, first_index, vertex_offset, 0);
     }
 
-    // Implemented with swapchain frames (Task 6) and pipelines (Task 7).
-    void VulkanCommandList::begin_rendering(const RenderingDesc&) { GE_ASSERT(false, "begin_rendering: not yet"); }
-    void VulkanCommandList::end_rendering() { GE_ASSERT(false, "end_rendering: not yet"); }
+    void VulkanCommandList::begin_rendering(const RenderingDesc& desc) {
+        const VulkanTexture* color = device_.texture(desc.color.texture);
+        GE_ASSERT(color != nullptr, "begin_rendering: stale colour texture");
+        if (color == nullptr) {
+            return;
+        }
+        const VkRenderingAttachmentInfo color_info{
+            .sType = VK_STRUCTURE_TYPE_RENDERING_ATTACHMENT_INFO,
+            .imageView = color->view,
+            .imageLayout = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL,
+            .loadOp = VK_ATTACHMENT_LOAD_OP_CLEAR,
+            .storeOp = VK_ATTACHMENT_STORE_OP_STORE,
+            .clearValue = {.color = {.float32 = {desc.color.clear.x, desc.color.clear.y, desc.color.clear.z,
+                                                 desc.color.clear.w}}}};
+        VkRenderingAttachmentInfo depth_info{};
+        if (desc.depth.has_value()) {
+            const VulkanTexture* depth = device_.texture(desc.depth->texture);
+            GE_ASSERT(depth != nullptr, "begin_rendering: stale depth texture");
+            if (depth == nullptr) {
+                return;
+            }
+            depth_info = {.sType = VK_STRUCTURE_TYPE_RENDERING_ATTACHMENT_INFO,
+                          .imageView = depth->view,
+                          .imageLayout = VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL,
+                          .loadOp = VK_ATTACHMENT_LOAD_OP_CLEAR,
+                          .storeOp = VK_ATTACHMENT_STORE_OP_DONT_CARE,
+                          .clearValue = {.depthStencil = {.depth = desc.depth->clear}}};
+        }
+        const VkRenderingInfo info{.sType = VK_STRUCTURE_TYPE_RENDERING_INFO,
+                                   .renderArea = {.extent = {desc.width, desc.height}},
+                                   .layerCount = 1,
+                                   .colorAttachmentCount = 1,
+                                   .pColorAttachments = &color_info,
+                                   .pDepthAttachment = desc.depth.has_value() ? &depth_info : nullptr};
+        vkCmdBeginRendering(cmd_, &info);
+        // Projection matrices already flip Y for Vulkan clip space, so the viewport is the plain render area.
+        const VkViewport viewport{.width = static_cast<f32>(desc.width),
+                                  .height = static_cast<f32>(desc.height),
+                                  .minDepth = 0.0f,
+                                  .maxDepth = 1.0f};
+        const VkRect2D scissor{.extent = {desc.width, desc.height}};
+        vkCmdSetViewport(cmd_, 0, 1, &viewport);
+        vkCmdSetScissor(cmd_, 0, 1, &scissor);
+    }
+
+    void VulkanCommandList::end_rendering() { vkCmdEndRendering(cmd_); }
+
+    // Implemented with pipelines (Task 7).
     void VulkanCommandList::bind_pipeline(PipelineHandle) { GE_ASSERT(false, "bind_pipeline: not yet"); }
 }  // namespace ge::rhi::vulkan

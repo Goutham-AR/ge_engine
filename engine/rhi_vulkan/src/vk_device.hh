@@ -5,6 +5,8 @@
 #include <volk.h>
 
 #include <atomic>
+#include <memory>
+#include <optional>
 
 #include <vk_mem_alloc.h>
 
@@ -13,7 +15,9 @@
 #include "gengine/rhi/device.hh"
 #include "gengine/rhi/handle_pool.hh"
 #include "gengine/rhi_vulkan/requirements.hh"
+#include "vk_command_list.hh"
 #include "vk_resources.hh"
+#include "vk_swapchain.hh"
 
 namespace ge::rhi::vulkan {
     inline constexpr u32 kMaxBindlessTextures = 4096;
@@ -82,6 +86,11 @@ namespace ge::rhi::vulkan {
         Result<void> create_allocator();
         Result<void> create_bindless_layout();
         Result<void> create_immediate_context();
+        Result<void> create_surface(const NativeSurface& surface);
+        Result<void> create_frame_slots();
+        Result<void> recreate_swapchain(u32 fb_width, u32 fb_height);
+        void destroy_swapchain_images();
+        void destroy_swapchain();
         void release_live_resources();
 
         // Raw VMA buffer for internal use (staging); not registered in the handle pool.
@@ -123,6 +132,9 @@ namespace ge::rhi::vulkan {
         VkCommandBuffer immediate_cmd_ = VK_NULL_HANDLE;
         VkFence immediate_fence_ = VK_NULL_HANDLE;
         bool in_immediate_ = false;
+
+        std::unique_ptr<SwapchainState> swapchain_;    // null = headless
+        std::optional<VulkanCommandList> frame_list_;  // recording list of the open frame
 
         DeferredDeletionQueue deletion_queue_;
         u64 frame_index_ = 0;

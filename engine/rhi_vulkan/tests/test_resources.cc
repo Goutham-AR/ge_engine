@@ -6,6 +6,7 @@
 #include <vector>
 
 #include "../src/vk_device.hh"
+#include "gengine/platform/window.hh"
 #include "gengine/rhi/command_list.hh"
 #include "gengine/rhi_vulkan/vulkan_device.hh"
 
@@ -155,4 +156,52 @@ TEST_CASE("resources left alive are released when the device is destroyed") {
     REQUIRE(device->create_buffer({.size = 32}).has_value());
     REQUIRE(device->create_texture({.width = 2, .height = 2}, {}).has_value());
     REQUIRE(device->create_sampler({}).has_value());
+}
+
+TEST_CASE("destroy buffer used by the previous frame") {
+    const ValidationGuard guard;
+    auto window = ge::Window::create({.title = "frames test", .width = 320, .height = 240});
+    REQUIRE(window.has_value());
+    auto surface = (*window)->native_surface();
+    REQUIRE(surface.has_value());
+    const auto size = (*window)->framebuffer_size();
+    auto created = ge::rhi::vulkan::create_device({.enable_validation = true,
+                                                   .surface = *surface,
+                                                   .width = static_cast<ge::u32>(size.width),
+                                                   .height = static_cast<ge::u32>(size.height)});
+    REQUIRE_MESSAGE(created.has_value(), (created ? "" : created.error().message));
+    auto& device = *created;
+
+    auto src = device->create_buffer({.size = 64, .memory = ge::rhi::MemoryUsage::CpuToGpu});
+    auto dst = device->create_buffer({.size = 64});
+    REQUIRE(src.has_value());
+    REQUIRE(dst.has_value());
+
+    const auto run_frame = [&](bool copy) {
+        auto frame = device->begin_frame(static_cast<ge::u32>(size.width), static_cast<ge::u32>(size.height));
+        REQUIRE_MESSAGE(frame.has_value(), (frame ? "" : frame.error().message));
+        REQUIRE(frame->has_value());
+        auto& cmd = *(*frame)->cmd;
+        if (copy) {
+            cmd.copy_buffer(*src, *dst, 64);
+        }
+        cmd.texture_barrier((*frame)->backbuffer, ge::rhi::TextureState::Undefined,
+                            ge::rhi::TextureState::ColorAttachment);
+        cmd.begin_rendering({.color = {.texture = (*frame)->backbuffer, .clear = {0.1f, 0.2f, 0.3f, 1.0f}},
+                             .width = (*frame)->width,
+                             .height = (*frame)->height});
+        cmd.end_rendering();
+        cmd.texture_barrier((*frame)->backbuffer, ge::rhi::TextureState::ColorAttachment,
+                            ge::rhi::TextureState::Present);
+        REQUIRE(device->end_frame().has_value());
+    };
+
+    run_frame(true);
+    CHECK(device->destroy(*src));  // still in use by the frame just submitted: must be deferred
+    for (int i = 0; i < 3; ++i) {
+        run_frame(false);
+    }
+    CHECK(device->destroy(*dst));
+    device->wait_idle();
+    CHECK(device->validation_error_count() == 0);
 }

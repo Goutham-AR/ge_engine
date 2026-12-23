@@ -5,6 +5,8 @@ ge_add_module(rhi_vulkan
         src/vk_device.cc
         src/vk_resources.cc
         src/vk_command_list.cc
+        src/vk_swapchain.cc
+        src/swapchain_extent.cc
         src/vma_impl.cc
     PUBLIC_DEPS gengine::rhi
     PRIVATE_DEPS volk::volk GPUOpen::VulkanMemoryAllocator
@@ -16,6 +18,7 @@ ge_add_module_tests(rhi_vulkan
     SOURCES
         tests/test_requirements.cc
         tests/test_bindless_slots.cc
+        tests/test_swapchain_extent.cc
 )
 
 ge_add_module_tests(rhi_vulkan
