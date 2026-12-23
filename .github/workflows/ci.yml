@@ -1,16 +1,22 @@
 name: CI
 
+# Pull requests run CI; pushes only for main (a PR branch push would otherwise run every job twice).
 on:
   push:
+    branches: [main]
   pull_request:
 
 concurrency:
   group: ci-${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 
+env:
+  XCODE_APP: /Applications/Xcode_16.4.app
+
 jobs:
   build-test:
     runs-on: macos-15
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
         with:
@@ -18,18 +24,22 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
+      - name: Select Xcode
+        run: sudo xcode-select -s "$XCODE_APP"
       - name: Install tools
         run: |
           brew install ninja
           pip install -r tools/requirements-dev.txt
+      - uses: ./.github/actions/vulkan-sdk
       - name: Toolchain info
-        run: xcodebuild -version && clang --version
+        run: xcodebuild -version && clang --version && slangc -v
       - name: Configure
         run: cmake --preset ci
       - name: Build
         run: cmake --build --preset ci
+      # GPU tests need a real GPU and display; hosted runners have neither. They run locally.
       - name: Test
-        run: ctest --preset ci
+        run: ctest --preset ci -LE gpu
       - name: Format check
         run: cmake --build --preset ci --target format-check
       - name: Tidy
@@ -37,12 +47,16 @@ jobs:
 
   asan:
     runs-on: macos-15
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
         with:
           submodules: recursive
+      - name: Select Xcode
+        run: sudo xcode-select -s "$XCODE_APP"
       - name: Install tools
         run: brew install ninja
+      - uses: ./.github/actions/vulkan-sdk
       - name: Toolchain info
         run: xcodebuild -version && clang --version
       - name: Configure
@@ -50,4 +64,4 @@ jobs:
       - name: Build
         run: cmake --build --preset asan
       - name: Test
-        run: ctest --preset asan
+        run: ctest --preset asan -LE gpu

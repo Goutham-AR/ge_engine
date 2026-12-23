@@ -1,0 +1,44 @@
+name: Vulkan SDK
+description: Installs the pinned LunarG Vulkan SDK (core component) on macOS and exports VULKAN_SDK.
+
+inputs:
+  version:
+    description: LunarG SDK version
+    default: "1.4.370.0"
+  sha256:
+    description: SHA-256 of vulkansdk-macos-<version>.zip (https://sdk.lunarg.com/sdk/sha/<version>/mac/vulkan_sdk.zip.txt)
+    default: "9129b49478ec1712354b67b48bc862875cde6616eb8477a994c41b3d8aac8348"
+
+runs:
+  using: composite
+  steps:
+    - name: Cache Vulkan SDK
+      id: cache
+      uses: actions/cache@v4
+      with:
+        path: ~/VulkanSDK/${{ inputs.version }}
+        key: vulkan-sdk-macos-${{ inputs.version }}-core
+
+    - name: Install Vulkan SDK
+      if: steps.cache.outputs.cache-hit != 'true'
+      shell: bash
+      run: |
+        set -euo pipefail
+        work="$RUNNER_TEMP/vulkan-sdk"
+        mkdir -p "$work" && cd "$work"
+        curl -sSfL -o vulkansdk.zip "https://sdk.lunarg.com/sdk/download/${{ inputs.version }}/mac/vulkansdk-macos-${{ inputs.version }}.zip"
+        echo "${{ inputs.sha256 }}  vulkansdk.zip" | shasum -a 256 -c -
+        unzip -q vulkansdk.zip
+        # Qt Installer Framework headless mode. Core has the loader, layers and slangc; MoltenVK is not needed
+        # because CI skips the GPU tests.
+        "./vulkansdk-macOS-${{ inputs.version }}.app/Contents/MacOS/vulkansdk-macOS-${{ inputs.version }}" \
+          --root "$HOME/VulkanSDK/${{ inputs.version }}" --accept-licenses --default-answer --confirm-command \
+          install com.lunarg.vulkan.core
+
+    - name: Export VULKAN_SDK
+      shell: bash
+      run: |
+        sdk="$HOME/VulkanSDK/${{ inputs.version }}/macOS"
+        test -x "$sdk/bin/slangc"
+        echo "VULKAN_SDK=$sdk" >> "$GITHUB_ENV"
+        echo "$sdk/bin" >> "$GITHUB_PATH"
