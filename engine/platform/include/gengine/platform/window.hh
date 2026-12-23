@@ -20,6 +20,11 @@ namespace ge {
         bool vsync = true;  // Unused until the Vulkan swapchain lands in M3.
     };
 
+    // Opaque OS surface handle a graphics backend can build its swapchain on. On macOS this is a CAMetalLayer*.
+    struct NativeSurface {
+        void* metal_layer = nullptr;
+    };
+
     struct FramebufferSize {
         i32 width;
         i32 height;

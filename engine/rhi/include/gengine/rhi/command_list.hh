@@ -1,0 +1,36 @@
+#pragma once
+
+#include <cstddef>
+#include <span>
+
+#include "gengine/core/types.hh"
+#include "gengine/rhi/types.hh"
+
+namespace ge::rhi {
+    inline constexpr u32 kMaxPushConstantBytes = 128;
+
+    // Records GPU work for one frame (or one immediate submission). Backends implement it.
+    class CommandList {
+    public:
+        CommandList() = default;
+        virtual ~CommandList() = default;
+        CommandList(const CommandList&) = delete;
+        CommandList& operator=(const CommandList&) = delete;
+        CommandList(CommandList&&) = delete;
+        CommandList& operator=(CommandList&&) = delete;
+
+        // The only explicit barrier API until the M5 render graph owns synchronisation.
+        virtual void texture_barrier(TextureHandle texture, TextureState from, TextureState to) = 0;
+
+        virtual void begin_rendering(const RenderingDesc& desc) = 0;
+        virtual void end_rendering() = 0;
+
+        virtual void bind_pipeline(PipelineHandle pipeline) = 0;
+        // At most kMaxPushConstantBytes, visible to all shader stages.
+        virtual void push_constants(std::span<const std::byte> data) = 0;
+        virtual void bind_index_buffer(BufferHandle buffer, IndexType type) = 0;
+
+        virtual void draw(u32 vertex_count, u32 instance_count = 1, u32 first_vertex = 0) = 0;
+        virtual void draw_indexed(u32 index_count, u32 first_index = 0, i32 vertex_offset = 0) = 0;
+    };
+}  // namespace ge::rhi
