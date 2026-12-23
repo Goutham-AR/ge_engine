@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.25)
-project(g_engine VERSION 0.1.0 LANGUAGES C CXX) # Version taken for the engine in version.cc
+project(g_engine VERSION 0.1.0 LANGUAGES C CXX OBJC OBJCXX) # Version taken for the engine in version.cc
 
 set(CMAKE_CXX_STANDARD 23)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)

@@ -31,7 +31,7 @@ function(ge_tool_unavailable name tool version)
 endfunction()
 
 file(GLOB_RECURSE GE_FORMAT_SOURCES CONFIGURE_DEPENDS
-    "${CMAKE_SOURCE_DIR}/engine/*.cc" "${CMAKE_SOURCE_DIR}/engine/*.hh"
+    "${CMAKE_SOURCE_DIR}/engine/*.cc" "${CMAKE_SOURCE_DIR}/engine/*.hh" "${CMAKE_SOURCE_DIR}/engine/*.mm"
     "${CMAKE_SOURCE_DIR}/sandbox/*.cc" "${CMAKE_SOURCE_DIR}/sandbox/*.hh"
     "${CMAKE_SOURCE_DIR}/tools/*.cc" "${CMAKE_SOURCE_DIR}/tools/*.hh")
 

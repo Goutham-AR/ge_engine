@@ -58,6 +58,10 @@ namespace ge {
 
         [[nodiscard]] const InputState& input() const { return input_; }
 
+        // Attaches a CAMetalLayer to the window's content view on first call and returns it (same layer on later
+        // calls). Graphics backends build their swapchain surface on it. PlatformError if the OS refuses.
+        Result<NativeSurface> native_surface();
+
         // Only ONE callback can be registered. This limitation is on purpose; see Milestone 5 (events).
         void set_resize_callback(ResizeCallback callback) { resize_callback_ = std::move(callback); }
 
@@ -65,6 +69,7 @@ namespace ge {
         Window() = default;
 
         GLFWwindow* handle_ = nullptr;
+        void* metal_layer_ = nullptr;  // Retained CAMetalLayer*, released in the destructor.
         InputState input_;
         ResizeCallback resize_callback_;
     };
