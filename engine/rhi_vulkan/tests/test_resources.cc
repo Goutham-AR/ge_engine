@@ -1,0 +1,101 @@
+#include <doctest/doctest.h>
+
+#include <array>
+#include <cstddef>
+#include <cstring>
+#include <vector>
+
+#include "gengine/rhi/command_list.hh"
+#include "gengine/rhi_vulkan/vulkan_device.hh"
+
+// GPU tests (label "gpu"): need MoltenVK and the validation layer.
+namespace {
+    std::unique_ptr<ge::rhi::Device> make_device() {
+        auto device = ge::rhi::vulkan::create_device({.enable_validation = true});
+        REQUIRE_MESSAGE(device.has_value(), (device ? "" : device.error().message));
+        return std::move(*device);
+    }
+}  // namespace
+
+TEST_CASE("buffer upload round-trips through a readback buffer") {
+    auto device = make_device();
+    std::array<std::byte, 256> data{};
+    for (std::size_t i = 0; i < data.size(); ++i) {
+        data[i] = static_cast<std::byte>(i);
+    }
+
+    auto gpu = device->create_buffer({.size = data.size(),
+                                      .usage = ge::rhi::BufferUsage::Storage | ge::rhi::BufferUsage::TransferSrc,
+                                      .memory = ge::rhi::MemoryUsage::GpuOnly,
+                                      .debug_name = "test gpu buffer"});
+    REQUIRE(gpu.has_value());
+    auto readback = device->create_buffer({.size = data.size(),
+                                           .usage = ge::rhi::BufferUsage::TransferDst,
+                                           .memory = ge::rhi::MemoryUsage::GpuToCpu,
+                                           .debug_name = "test readback"});
+    REQUIRE(readback.has_value());
+
+    REQUIRE(device->upload_buffer(*gpu, data).has_value());
+    REQUIRE(device->submit_immediate([&](ge::rhi::CommandList& cmd) { cmd.copy_buffer(*gpu, *readback, data.size()); })
+                .has_value());
+
+    auto bytes = device->mapped(*readback);
+    REQUIRE(bytes.has_value());
+    REQUIRE(bytes->size() == data.size());
+    CHECK(std::memcmp(bytes->data(), data.data(), data.size()) == 0);
+
+    CHECK(device->destroy(*gpu));
+    CHECK(device->destroy(*readback));
+    device->wait_idle();
+    CHECK(device->validation_error_count() == 0);
+}
+
+TEST_CASE("texture with initial data is created and gets a bindless index") {
+    auto device = make_device();
+    std::vector<std::byte> pixels(std::size_t{4} * 4 * 4, std::byte{0x7f});
+    auto texture = device->create_texture({.width = 4, .height = 4, .debug_name = "test texture"}, pixels);
+    REQUIRE_MESSAGE(texture.has_value(), (texture ? "" : texture.error().message));
+    auto second = device->create_texture({.width = 2, .height = 2}, {});
+    REQUIRE(second.has_value());
+    CHECK(device->bindless_index(*texture) != device->bindless_index(*second));
+
+    auto sampler = device->create_sampler({});
+    REQUIRE(sampler.has_value());
+    auto storage = device->create_buffer({.size = 64});
+    REQUIRE(storage.has_value());
+
+    CHECK(device->destroy(*texture));
+    CHECK(device->destroy(*second));
+    CHECK(device->destroy(*sampler));
+    CHECK(device->destroy(*storage));
+    device->wait_idle();
+    CHECK(device->validation_error_count() == 0);
+}
+
+TEST_CASE("stale handle is rejected") {
+    auto device = make_device();
+    auto buffer = device->create_buffer({.size = 16, .usage = ge::rhi::BufferUsage::Storage});
+    REQUIRE(buffer.has_value());
+    REQUIRE(device->destroy(*buffer));
+
+    const std::array<std::byte, 4> bytes{};
+    auto result = device->upload_buffer(*buffer, bytes);
+    REQUIRE_FALSE(result.has_value());
+    CHECK(result.error().code == ge::ErrorCode::InvalidArgument);
+    CHECK_FALSE(device->destroy(*buffer));
+    device->wait_idle();
+    CHECK(device->validation_error_count() == 0);
+}
+
+TEST_CASE("upload past the end of a buffer is rejected") {
+    auto device = make_device();
+    auto buffer = device->create_buffer({.size = 16});
+    REQUIRE(buffer.has_value());
+    const std::array<std::byte, 8> bytes{};
+    auto result = device->upload_buffer(*buffer, bytes, 12);
+    REQUIRE_FALSE(result.has_value());
+    CHECK(result.error().code == ge::ErrorCode::InvalidArgument);
+    CHECK(device->destroy(*buffer));
+    device->wait_idle();
+    CHECK(device->validation_error_count() == 0);
+}

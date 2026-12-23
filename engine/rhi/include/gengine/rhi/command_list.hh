@@ -22,6 +22,9 @@ namespace ge::rhi {
         // The only explicit barrier API until the M5 render graph owns synchronisation.
         virtual void texture_barrier(TextureHandle texture, TextureState from, TextureState to) = 0;
 
+        // Copies `size` bytes from the start of src to the start of dst (TransferSrc / TransferDst usage).
+        virtual void copy_buffer(BufferHandle src, BufferHandle dst, u64 size) = 0;
+
         virtual void begin_rendering(const RenderingDesc& desc) = 0;
         virtual void end_rendering() = 0;
 

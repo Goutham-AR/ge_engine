@@ -1,5 +1,7 @@
 #include "vk_device.hh"
 
+#include "vk_command_list.hh"
+
 #include <algorithm>
 #include <array>
 #include <atomic>
@@ -97,6 +99,9 @@ namespace ge::rhi::vulkan {
         if (auto r = device->create_bindless_layout(); !r) {
             return std::unexpected(r.error());
         }
+        if (auto r = device->create_immediate_context(); !r) {
+            return std::unexpected(r.error());
+        }
         return device;
     }
 
@@ -104,6 +109,8 @@ namespace ge::rhi::vulkan {
         if (device_ != VK_NULL_HANDLE) {
             vkDeviceWaitIdle(device_);
             deletion_queue_.flush();
+            vkDestroyFence(device_, immediate_fence_, nullptr);
+            vkDestroyCommandPool(device_, immediate_pool_, nullptr);
             vkDestroyPipelineLayout(device_, pipeline_layout_, nullptr);
             vkDestroyDescriptorPool(device_, bindless_pool_, nullptr);
             vkDestroyDescriptorSetLayout(device_, bindless_layout_, nullptr);
@@ -379,6 +386,9 @@ namespace ge::rhi::vulkan {
         }
         Log::info("Bindless set: {} textures, {} buffers, {} samplers", bindless_counts_.textures,
                   bindless_counts_.buffers, bindless_counts_.samplers);
+        texture_slots_ = BindlessSlots(bindless_counts_.textures);
+        buffer_slots_ = BindlessSlots(bindless_counts_.buffers);
+        sampler_slots_ = BindlessSlots(bindless_counts_.samplers);
         if (const VkResult result = vkCreateDescriptorSetLayout(device_, &layout_info, nullptr, &bindless_layout_);
             result != VK_SUCCESS) {
             return vk_error("vkCreateDescriptorSetLayout", result);
@@ -424,34 +434,72 @@ namespace ge::rhi::vulkan {
         return {};
     }
 
+    Result<void> VulkanDevice::create_immediate_context() {
+        const VkCommandPoolCreateInfo pool_info{.sType = VK_STRUCTURE_TYPE_COMMAND_POOL_CREATE_INFO,
+                                                .flags = VK_COMMAND_POOL_CREATE_TRANSIENT_BIT,
+                                                .queueFamilyIndex = queue_family_};
+        if (const VkResult result = vkCreateCommandPool(device_, &pool_info, nullptr, &immediate_pool_);
+            result != VK_SUCCESS) {
+            return vk_error("vkCreateCommandPool", result);
+        }
+        const VkCommandBufferAllocateInfo alloc{.sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_ALLOCATE_INFO,
+                                                .commandPool = immediate_pool_,
+                                                .level = VK_COMMAND_BUFFER_LEVEL_PRIMARY,
+                                                .commandBufferCount = 1};
+        if (const VkResult result = vkAllocateCommandBuffers(device_, &alloc, &immediate_cmd_); result != VK_SUCCESS) {
+            return vk_error("vkAllocateCommandBuffers", result);
+        }
+        const VkFenceCreateInfo fence_info{.sType = VK_STRUCTURE_TYPE_FENCE_CREATE_INFO};
+        if (const VkResult result = vkCreateFence(device_, &fence_info, nullptr, &immediate_fence_);
+            result != VK_SUCCESS) {
+            return vk_error("vkCreateFence", result);
+        }
+        return {};
+    }
+
+    // Records, submits and waits. Blocking by design: uploads and tests, never per-frame work.
+    Result<void> VulkanDevice::submit_immediate(const std::function<void(CommandList&)>& record) {
+        if (const VkResult result = vkResetCommandPool(device_, immediate_pool_, 0); result != VK_SUCCESS) {
+            return vk_error("vkResetCommandPool", result);
+        }
+        const VkCommandBufferBeginInfo begin{.sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO,
+                                             .flags = VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT};
+        if (const VkResult result = vkBeginCommandBuffer(immediate_cmd_, &begin); result != VK_SUCCESS) {
+            return vk_error("vkBeginCommandBuffer", result);
+        }
+        // The bindless set is bound up front so recorded draws/dispatches can index it.
+        vkCmdBindDescriptorSets(immediate_cmd_, VK_PIPELINE_BIND_POINT_GRAPHICS, pipeline_layout_, 0, 1, &bindless_set_,
+                                0, nullptr);
+        VulkanCommandList list(*this, immediate_cmd_);
+        record(list);
+        if (const VkResult result = vkEndCommandBuffer(immediate_cmd_); result != VK_SUCCESS) {
+            return vk_error("vkEndCommandBuffer", result);
+        }
+        const VkCommandBufferSubmitInfo cmd_info{.sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_SUBMIT_INFO,
+                                                 .commandBuffer = immediate_cmd_};
+        const VkSubmitInfo2 submit{
+            .sType = VK_STRUCTURE_TYPE_SUBMIT_INFO_2, .commandBufferInfoCount = 1, .pCommandBufferInfos = &cmd_info};
+        if (const VkResult result = vkQueueSubmit2(queue_, 1, &submit, immediate_fence_); result != VK_SUCCESS) {
+            return vk_error("vkQueueSubmit2", result);
+        }
+        if (const VkResult result = vkWaitForFences(device_, 1, &immediate_fence_, VK_TRUE, UINT64_MAX);
+            result != VK_SUCCESS) {
+            return vk_error("vkWaitForFences", result);
+        }
+        vkResetFences(device_, 1, &immediate_fence_);
+        return {};
+    }
+
     void VulkanDevice::wait_idle() {
         vkDeviceWaitIdle(device_);
         deletion_queue_.collect(frame_index_);
     }
 
     // Filled in by later M3 tasks (5: resources, 6: frames, 7: pipelines).
-    Result<BufferHandle> VulkanDevice::create_buffer(const BufferDesc&) { return not_yet("create_buffer"); }
-    Result<void> VulkanDevice::upload_buffer(BufferHandle, std::span<const std::byte>, u64) {
-        return not_yet("upload_buffer");
-    }
-    Result<std::span<std::byte>> VulkanDevice::mapped(BufferHandle) { return not_yet("mapped"); }
-    Result<TextureHandle> VulkanDevice::create_texture(const TextureDesc&, std::span<const std::byte>) {
-        return not_yet("create_texture");
-    }
-    Result<SamplerHandle> VulkanDevice::create_sampler(const SamplerDesc&) { return not_yet("create_sampler"); }
     Result<PipelineHandle> VulkanDevice::create_graphics_pipeline(const PipelineDesc&) {
         return not_yet("create_graphics_pipeline");
     }
-    bool VulkanDevice::destroy(BufferHandle) { return false; }
-    bool VulkanDevice::destroy(TextureHandle) { return false; }
-    bool VulkanDevice::destroy(SamplerHandle) { return false; }
     bool VulkanDevice::destroy(PipelineHandle) { return false; }
-    u32 VulkanDevice::bindless_index(BufferHandle) const { return 0; }
-    u32 VulkanDevice::bindless_index(TextureHandle) const { return 0; }
-    u32 VulkanDevice::bindless_index(SamplerHandle) const { return 0; }
     Result<std::optional<Frame>> VulkanDevice::begin_frame(u32, u32) { return not_yet("begin_frame"); }
     Result<void> VulkanDevice::end_frame() { return not_yet("end_frame"); }
-    Result<void> VulkanDevice::submit_immediate(const std::function<void(CommandList&)>&) {
-        return not_yet("submit_immediate");
-    }
 }  // namespace ge::rhi::vulkan

@@ -8,9 +8,12 @@
 
 #include <vk_mem_alloc.h>
 
+#include "bindless_slots.hh"
 #include "gengine/rhi/deferred_deletion.hh"
 #include "gengine/rhi/device.hh"
+#include "gengine/rhi/handle_pool.hh"
 #include "gengine/rhi_vulkan/requirements.hh"
+#include "vk_resources.hh"
 
 namespace ge::rhi::vulkan {
     inline constexpr u32 kMaxBindlessTextures = 4096;
@@ -64,6 +67,11 @@ namespace ge::rhi::vulkan {
         [[nodiscard]] VkDevice vk_device() const { return device_; }
         [[nodiscard]] VkPhysicalDevice vk_physical_device() const { return physical_device_; }
         [[nodiscard]] VkPipelineLayout pipeline_layout() const { return pipeline_layout_; }
+        [[nodiscard]] VkDescriptorSet bindless_set() const { return bindless_set_; }
+
+        // Live-resource lookups for command recording; nullptr for stale handles.
+        [[nodiscard]] const VulkanBuffer* buffer(BufferHandle handle) const { return buffers_.get(handle); }
+        [[nodiscard]] const VulkanTexture* texture(TextureHandle handle) const { return textures_.get(handle); }
 
     private:
         VulkanDevice() = default;
@@ -73,6 +81,14 @@ namespace ge::rhi::vulkan {
         Result<void> create_logical_device();
         Result<void> create_allocator();
         Result<void> create_bindless_layout();
+        Result<void> create_immediate_context();
+
+        // Raw VMA buffer for internal use (staging); not registered in the handle pool.
+        Result<VulkanBuffer> allocate_buffer(u64 size, VkBufferUsageFlags usage, MemoryUsage memory);
+        void set_debug_name(VkObjectType type, u64 handle, const std::string& name) const;
+        void write_storage_buffer_descriptor(const VulkanBuffer& buffer) const;
+        void write_texture_descriptor(const VulkanTexture& texture) const;
+        void write_sampler_descriptor(const VulkanSampler& sampler) const;
 
         static VKAPI_ATTR VkBool32 VKAPI_CALL debug_callback(VkDebugUtilsMessageSeverityFlagBitsEXT severity,
                                                              VkDebugUtilsMessageTypeFlagsEXT types,
@@ -94,6 +110,17 @@ namespace ge::rhi::vulkan {
         VkPipelineLayout pipeline_layout_ = VK_NULL_HANDLE;
         BindlessCounts bindless_counts_{};  // device-capped in pick_physical_device, fitted in create_bindless_layout
         u32 max_per_set_descriptors_ = 0;
+
+        BindlessSlots texture_slots_;
+        BindlessSlots buffer_slots_;
+        BindlessSlots sampler_slots_;
+        HandlePool<VulkanBuffer, BufferTag> buffers_;
+        HandlePool<VulkanTexture, TextureTag> textures_;
+        HandlePool<VulkanSampler, SamplerTag> samplers_;
+
+        VkCommandPool immediate_pool_ = VK_NULL_HANDLE;
+        VkCommandBuffer immediate_cmd_ = VK_NULL_HANDLE;
+        VkFence immediate_fence_ = VK_NULL_HANDLE;
 
         DeferredDeletionQueue deletion_queue_;
         u64 frame_index_ = 0;

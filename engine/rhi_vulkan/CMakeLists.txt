@@ -3,6 +3,8 @@ ge_add_module(rhi_vulkan
     SOURCES
         src/vk_requirements.cc
         src/vk_device.cc
+        src/vk_resources.cc
+        src/vk_command_list.cc
         src/vma_impl.cc
     PUBLIC_DEPS gengine::rhi
     PRIVATE_DEPS volk::volk GPUOpen::VulkanMemoryAllocator
@@ -13,6 +15,7 @@ set_source_files_properties(src/vma_impl.cc PROPERTIES COMPILE_OPTIONS "-w")
 ge_add_module_tests(rhi_vulkan
     SOURCES
         tests/test_requirements.cc
+        tests/test_bindless_slots.cc
 )
 
 ge_add_module_tests(rhi_vulkan
@@ -20,6 +23,7 @@ ge_add_module_tests(rhi_vulkan
     LABELS gpu
     SOURCES
         tests/test_device.cc
+        tests/test_resources.cc
 )
 if(TARGET gengine_rhi_vulkan_gpu_tests)
     # The GPU tests reach into the backend's private header to provoke a validation error on purpose.
