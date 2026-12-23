@@ -10,6 +10,7 @@
 #include <memory>
 #include <optional>
 #include <string_view>
+#include <system_error>
 
 #include "gengine/assets/meta.hh"
 #include "gengine/core/math/bounds.hh"
@@ -232,7 +233,11 @@ namespace ge::cooker {
                 }
                 cgltf_decode_uri(uri.data());
                 uri.resize(std::char_traits<char>::length(uri.c_str()));
-                const fs::path path = fs::weakly_canonical(file_.parent_path() / fs::path{uri});
+                std::error_code ec;
+                const fs::path path = fs::weakly_canonical(file_.parent_path() / fs::path{uri}, ec);
+                if (ec) {
+                    return make_error(ErrorCode::IoError, "image \"{}\": {}", uri, ec.message());
+                }
                 std::string extension = path.extension().string();
                 std::ranges::transform(extension, extension.begin(), [](unsigned char c) { return std::tolower(c); });
                 if (extension != ".png") {
@@ -243,7 +248,7 @@ namespace ge::cooker {
                 if (relative.empty() || *relative.begin() == "..") {
                     return make_error(ErrorCode::InvalidArgument, "image \"{}\" is outside the source directory", uri);
                 }
-                if (!fs::is_regular_file(path)) {
+                if (!fs::is_regular_file(path, ec)) {
                     return make_error(ErrorCode::NotFound, "image \"{}\" not found", uri);
                 }
                 return assets::ensure_meta(path);  // the PNG is cooked separately as a standalone texture
@@ -348,6 +353,17 @@ namespace ge::cooker {
         if (const cgltf_result r = cgltf_validate(data.get()); r != cgltf_result_success) {
             return make_error(ErrorCode::InvalidArgument, "validation failed: {}", result_name(r));
         }
-        return Importer{*data, file, fs::weakly_canonical(source_root), relative, guid}.run();
+        // No required extension is supported: cgltf would otherwise read compressed (Draco, meshopt) accessors
+        // as zeros and drop WebP/Basis textures, cooking silently wrong data.
+        if (data->extensions_required_count > 0) {
+            return make_error(ErrorCode::Unsupported, "required extension {} is not supported",
+                              data->extensions_required[0]);
+        }
+        std::error_code ec;
+        const fs::path root = fs::weakly_canonical(source_root, ec);
+        if (ec) {
+            return make_error(ErrorCode::IoError, "cannot resolve source directory: {}", ec.message());
+        }
+        return Importer{*data, file, root, relative, guid}.run();
     }
 }  // namespace ge::cooker

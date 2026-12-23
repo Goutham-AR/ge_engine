@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <filesystem>
+#include <format>
 #include <fstream>
 #include <iterator>
 #include <map>
@@ -36,6 +37,13 @@ namespace {
         const std::string prefix = to_string(guid);
         return std::ranges::any_of(fs::directory_iterator(dir),
                                    [&](const auto& e) { return e.path().filename().string().starts_with(prefix); });
+    }
+
+    std::string with_required_extension(std::string gltf, std::string_view extension) {
+        const std::string marker = R"({"asset":{"version":"2.0"},)";
+        const std::string fields = std::format(R"("extensionsUsed":["{0}"],"extensionsRequired":["{0}"],)", extension);
+        gltf.insert(marker.size(), fields);
+        return gltf;
     }
 
     const SceneNode* node_named(const SceneData& scene, std::string_view name) {
@@ -159,7 +167,9 @@ TEST_CASE("unsupported glTF content fails that asset only") {
         {"points mode", fixtures::gltf({.mode = 0}), "triangle"},
         {"missing NORMAL", fixtures::gltf({.with_normals = false}), "NORMAL"},
         {"jpeg image", fixtures::gltf({.image_uri = "tex.jpg"}), "PNG"},
-        {"malformed json", R"({"asset":{"version":"2.0"},"nodes":[)", ""},
+        {"malformed json", R"({"asset":{"version":"2.0"},"nodes":[)", "parse"},
+        {"required extension", with_required_extension(fixtures::gltf({}), "KHR_draco_mesh_compression"),
+         "KHR_draco_mesh_compression"},
         {"no scenes", R"({"asset":{"version":"2.0"}})", "scene"},
     };
     for (const Case& c : cases) {
@@ -213,4 +223,18 @@ TEST_CASE("an image outside the source directory is an error") {
     REQUIRE(report.errors.size() == 1);
     CHECK(report.errors[0].find("outside") != std::string::npos);
     CHECK_FALSE(fs::exists(outside.path() / "tex.png.meta"));
+}
+
+TEST_CASE("a copied .meta makes the second asset fail") {
+    const fixtures::TempDir src;
+    const fixtures::TempDir out;
+    fixtures::write_png(src.path() / "a.png", 2, 2);
+    fixtures::write_png(src.path() / "b.png", 2, 2);
+    REQUIRE(ensure_meta(src.path() / "a.png").has_value());
+    fs::copy_file(src.path() / "a.png.meta", src.path() / "b.png.meta");
+    const auto report = cooker::cook_directory(src.path(), out.path());
+    REQUIRE(report.errors.size() == 1);
+    CHECK(report.errors[0].starts_with("b.png:"));
+    CHECK(report.errors[0].find("already used by a.png") != std::string::npos);
+    CHECK(AssetLoader::open(out.path()).value().find("a.png", AssetType::Texture).has_value());
 }

@@ -57,6 +57,9 @@ namespace ge::cooker {
                 fs::rename(temps[i], output_path(output, outputs[i]), ec);
                 if (ec) {
                     discard();
+                    for (std::size_t j = 0; j < i; ++j) {  // also undo the ones already renamed into place
+                        fs::remove(output_path(output, outputs[j]), ec);
+                    }
                     return make_error(ErrorCode::IoError, "cannot write {}", output_path(output, outputs[i]).string());
                 }
             }
@@ -98,11 +101,17 @@ namespace ge::cooker {
 
         // Sorted by relative path so cooking order (and thus any generated .meta) never depends on the filesystem.
         std::map<std::string, fs::path> files;
-        for (const auto& entry : fs::recursive_directory_iterator(source, ec)) {
-            const std::string ext = lower_extension(entry.path());
-            if (entry.is_regular_file() && (ext == ".png" || ext == ".gltf" || ext == ".glb")) {
-                files.emplace(fs::relative(entry.path(), source).generic_string(), entry.path());
+        // Non-throwing iteration: an unreadable entry is reported, never thrown.
+        for (fs::recursive_directory_iterator it{source, ec}, end; !ec && it != end; it.increment(ec)) {
+            const std::string ext = lower_extension(it->path());
+            std::error_code type_ec;
+            if (it->is_regular_file(type_ec) && (ext == ".png" || ext == ".gltf" || ext == ".glb")) {
+                files.emplace(it->path().lexically_relative(source).generic_string(), it->path());
             }
+        }
+        if (ec) {
+            report.errors.push_back(std::format("{}: cannot list directory: {}", source.string(), ec.message()));
+            return report;
         }
 
         std::vector<assets::ManifestEntry> manifest;
@@ -110,13 +119,12 @@ namespace ge::cooker {
         for (const auto& [relative, file] : files) {
             auto outputs = cook_one(file, source, relative);
             if (outputs) {
-                for (const CookedOutput& cooked : *outputs) {
-                    if (const auto it = owners.find(cooked.guid); it != owners.end()) {
-                        outputs =
-                            make_error(ErrorCode::InvalidArgument, "guid {} is already used by {} (copied .meta?)",
-                                       to_string(cooked.guid), it->second);
-                        break;
-                    }
+                const auto clash =
+                    std::ranges::find_if(*outputs, [&](const CookedOutput& c) { return owners.contains(c.guid); });
+                if (clash != outputs->end()) {
+                    const std::string message = std::format("guid {} is already used by {} (copied .meta?)",
+                                                            to_string(clash->guid), owners.at(clash->guid));
+                    outputs = make_error(ErrorCode::InvalidArgument, "{}", message);
                 }
             }
             if (outputs) {
