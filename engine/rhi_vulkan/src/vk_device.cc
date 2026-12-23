@@ -305,8 +305,22 @@ namespace ge::rhi::vulkan {
         vkGetPhysicalDeviceQueueFamilyProperties(physical_device_, &count, nullptr);
         std::vector<VkQueueFamilyProperties> families(count);
         vkGetPhysicalDeviceQueueFamilyProperties(physical_device_, &count, families.data());
-        const auto graphics =
-            std::ranges::find_if(families, [](const auto& f) { return (f.queueFlags & VK_QUEUE_GRAPHICS_BIT) != 0; });
+        const VkSurfaceKHR surface = swapchain_ ? swapchain_->surface : VK_NULL_HANDLE;
+        const auto supports = [&](u32 family) {
+            if ((families[family].queueFlags & VK_QUEUE_GRAPHICS_BIT) == 0) {
+                return false;
+            }
+            VkBool32 present = VK_TRUE;
+            if (surface != VK_NULL_HANDLE) {
+                vkGetPhysicalDeviceSurfaceSupportKHR(physical_device_, family, surface, &present);
+            }
+            return present == VK_TRUE;
+        };
+        u32 chosen = 0;
+        while (chosen < count && !supports(chosen)) {
+            ++chosen;
+        }
+        const auto graphics = families.begin() + chosen;
         if (graphics == families.end()) {
             return make_error(ErrorCode::Unsupported,
                               "Vulkan device has no graphics queue that can present to the surface");
@@ -554,7 +568,12 @@ namespace ge::rhi::vulkan {
 
     void VulkanDevice::wait_idle() {
         vkDeviceWaitIdle(device_);
-        deletion_queue_.collect(frame_index_);
+        // With a frame open, its not-yet-submitted commands may still reference resources destroyed this frame.
+        if (!frame_list_) {
+            deletion_queue_.collect(frame_index_);
+        } else if (frame_index_ > 0) {
+            deletion_queue_.collect(frame_index_ - 1);
+        }
     }
 
     // Filled in by later M3 tasks (5: resources, 6: frames, 7: pipelines).

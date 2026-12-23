@@ -251,8 +251,6 @@ namespace ge::rhi::vulkan {
         } else if (acquired != VK_SUCCESS) {
             return vk_error("vkAcquireNextImageKHR", acquired);
         }
-        vkResetFences(device_, 1, &slot.fence);
-
         vkResetCommandPool(device_, slot.pool, 0);
         const VkCommandBufferBeginInfo begin{.sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO,
                                              .flags = VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT};
@@ -276,7 +274,7 @@ namespace ge::rhi::vulkan {
         SwapchainState& sc = *swapchain_;
         FrameSlot& slot = sc.frames[frame_index_ % kFramesInFlight];
         frame_list_.reset();
-        ++frame_index_;  // even on failure below, so the next begin_frame uses the other slot
+        ++frame_index_;  // a failed submit below is unrecoverable (device lost); the frame counts as used
 
         if (const VkResult result = vkEndCommandBuffer(slot.cmd); result != VK_SUCCESS) {
             return vk_error("vkEndCommandBuffer", result);
@@ -298,6 +296,8 @@ namespace ge::rhi::vulkan {
                                    .pCommandBufferInfos = &cmd_info,
                                    .signalSemaphoreInfoCount = 1,
                                    .pSignalSemaphoreInfos = &signal};
+        // Reset only now: any failure before this point leaves the fence signalled, so the slot can't hang.
+        vkResetFences(device_, 1, &slot.fence);
         if (const VkResult result = vkQueueSubmit2(queue_, 1, &submit, slot.fence); result != VK_SUCCESS) {
             return vk_error("vkQueueSubmit2", result);
         }

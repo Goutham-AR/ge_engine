@@ -68,6 +68,7 @@ namespace ge::rhi::vulkan {
         [[nodiscard]] u64 frame_index() const override { return frame_index_; }
 
         [[nodiscard]] VkInstance vk_instance() const { return instance_; }
+        [[nodiscard]] u64 pending_deletions() const { return deletion_queue_.size(); }
         [[nodiscard]] VkDevice vk_device() const { return device_; }
         [[nodiscard]] VkPhysicalDevice vk_physical_device() const { return physical_device_; }
         [[nodiscard]] VkPipelineLayout pipeline_layout() const { return pipeline_layout_; }

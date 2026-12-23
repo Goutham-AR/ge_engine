@@ -198,9 +198,26 @@ TEST_CASE("destroy buffer used by the previous frame") {
 
     run_frame(true);
     CHECK(device->destroy(*src));  // still in use by the frame just submitted: must be deferred
+
+    // Destroyed *while recording* the frame that uses it: tagged with the current frame, the tightest case for
+    // the begin_frame collect arithmetic.
+    auto during = device->create_buffer({.size = 64});
+    REQUIRE(during.has_value());
+    {
+        auto frame = device->begin_frame(static_cast<ge::u32>(size.width), static_cast<ge::u32>(size.height));
+        REQUIRE(frame.has_value());
+        REQUIRE(frame->has_value());
+        auto& cmd = *(*frame)->cmd;
+        cmd.copy_buffer(*dst, *during, 64);
+        CHECK(device->destroy(*during));
+        cmd.texture_barrier((*frame)->backbuffer, ge::rhi::TextureState::Undefined, ge::rhi::TextureState::Present);
+        REQUIRE(device->end_frame().has_value());
+    }
     for (int i = 0; i < 3; ++i) {
         run_frame(false);
     }
+    // Both deferred buffers were collected by begin_frame itself, not left for shutdown.
+    CHECK(static_cast<ge::rhi::vulkan::VulkanDevice*>(device.get())->pending_deletions() == 0);
     CHECK(device->destroy(*dst));
     device->wait_idle();
     CHECK(device->validation_error_count() == 0);
