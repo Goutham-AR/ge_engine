@@ -39,3 +39,8 @@ TEST_CASE("derive_guid is deterministic and distinguishes kind and index") {
     CHECK(derive_guid(parent, "mesh", 0) != derive_guid(Guid{0x1111, 0x2223}, "mesh", 0));
     CHECK(derive_guid(parent, "mesh", 0).valid());
 }
+
+TEST_CASE("derive_guid output is pinned") {
+    // Cooked asset GUIDs depend on this hash; changing it re-keys every sub-asset. Update only deliberately.
+    CHECK(to_string(derive_guid(Guid{0x1111, 0x2222}, "mesh", 0)) == "735e98fcc78e915a252b783de38b9e97");
+}

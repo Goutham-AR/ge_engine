@@ -14,6 +14,7 @@ namespace ge {
 
     // translation(T) * to_mat4(R) * scaling(S).
     Mat4 compose(const Trs& trs);
-    // Inverse of compose for matrices without shear; scale is taken as positive column lengths.
+    // Inverse of compose for matrices without shear or reflection (negative determinant); scale is taken as
+    // positive column lengths.
     Trs decompose(const Mat4& m);
 }  // namespace ge

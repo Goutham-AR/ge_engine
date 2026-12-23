@@ -10,6 +10,7 @@ ge_add_module(core
         src/math/bounds.cc
         src/math/transform.cc
         src/guid.cc
+        src/reflect.cc
     PUBLIC_DEPS
         Tracy::TracyClient
 )
@@ -31,5 +32,6 @@ ge_add_module_tests(core
         tests/test_math_bounds.cc
         tests/test_math_transform.cc
         tests/test_guid.cc
+        tests/test_reflect.cc
         tests/test_profile.cc
 )
