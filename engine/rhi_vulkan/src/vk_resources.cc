@@ -37,6 +37,9 @@ namespace ge::rhi::vulkan {
             if (has_flag(usage, TextureUsage::TransferDst)) {
                 flags |= VK_IMAGE_USAGE_TRANSFER_DST_BIT;
             }
+            if (has_flag(usage, TextureUsage::TransferSrc)) {
+                flags |= VK_IMAGE_USAGE_TRANSFER_SRC_BIT;
+            }
             return flags;
         }
     }  // namespace
@@ -63,6 +66,9 @@ namespace ge::rhi::vulkan {
                 return {VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL,
                         VK_PIPELINE_STAGE_2_EARLY_FRAGMENT_TESTS_BIT | VK_PIPELINE_STAGE_2_LATE_FRAGMENT_TESTS_BIT,
                         VK_ACCESS_2_DEPTH_STENCIL_ATTACHMENT_READ_BIT | VK_ACCESS_2_DEPTH_STENCIL_ATTACHMENT_WRITE_BIT};
+            case TextureState::TransferSrc:
+                return {VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, VK_PIPELINE_STAGE_2_ALL_TRANSFER_BIT,
+                        VK_ACCESS_2_TRANSFER_READ_BIT};
             case TextureState::Present:
                 // Presentation is ordered by semaphores; ALL_COMMANDS keeps the barrier in that dependency chain.
                 return {VK_IMAGE_LAYOUT_PRESENT_SRC_KHR, VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT, VK_ACCESS_2_NONE};

@@ -15,6 +15,7 @@ namespace ge::rhi::vulkan {
 
         void texture_barrier(TextureHandle texture, TextureState from, TextureState to) override;
         void copy_buffer(BufferHandle src, BufferHandle dst, u64 size) override;
+        void copy_texture_to_buffer(TextureHandle src, BufferHandle dst) override;
         void begin_rendering(const RenderingDesc& desc) override;
         void end_rendering() override;
         void bind_pipeline(PipelineHandle pipeline) override;
@@ -26,6 +27,9 @@ namespace ge::rhi::vulkan {
         [[nodiscard]] VkCommandBuffer vk_command_buffer() const { return cmd_; }
 
     private:
+        // Orders a just-recorded transfer before everything recorded after it.
+        void transfer_barrier();
+
         VulkanDevice& device_;
         VkCommandBuffer cmd_;
     };

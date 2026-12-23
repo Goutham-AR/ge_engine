@@ -315,3 +315,37 @@ TEST_CASE("upload into a buffer that an in-flight frame reads is ordered after t
     ctx.device->wait_idle();
     CHECK(ctx.device->validation_error_count() == 0);
 }
+
+TEST_CASE("texture pixels read back through copy_texture_to_buffer") {
+    const ValidationGuard guard;
+    auto device = make_device();
+    auto target =
+        device->create_texture({.width = 4,
+                                .height = 4,
+                                .format = ge::rhi::Format::RGBA8Unorm,
+                                .usage = ge::rhi::TextureUsage::ColorAttachment | ge::rhi::TextureUsage::TransferSrc,
+                                .debug_name = "readback target"});
+    REQUIRE(target.has_value());
+    auto readback = device->create_buffer({.size = ge::u64{4} * 4 * 4,
+                                           .usage = ge::rhi::BufferUsage::TransferDst,
+                                           .memory = ge::rhi::MemoryUsage::GpuToCpu,
+                                           .debug_name = "pixel readback"});
+    REQUIRE(readback.has_value());
+    auto submitted = device->submit_immediate([&](ge::rhi::CommandList& cmd) {
+        cmd.texture_barrier(*target, ge::rhi::TextureState::Undefined, ge::rhi::TextureState::ColorAttachment);
+        cmd.begin_rendering({.color = {.texture = *target, .clear = {1, 0, 0, 1}}, .width = 4, .height = 4});
+        cmd.end_rendering();
+        cmd.texture_barrier(*target, ge::rhi::TextureState::ColorAttachment, ge::rhi::TextureState::TransferSrc);
+        cmd.copy_texture_to_buffer(*target, *readback);
+    });
+    REQUIRE(submitted.has_value());
+    auto bytes = device->mapped(*readback);
+    REQUIRE(bytes.has_value());
+    CHECK((*bytes)[0] == std::byte{255});
+    CHECK((*bytes)[1] == std::byte{0});
+    CHECK((*bytes)[63] == std::byte{255});  // last pixel's alpha
+    CHECK(device->destroy(*target));
+    CHECK(device->destroy(*readback));
+    device->wait_idle();
+    CHECK(device->validation_error_count() == 0);
+}

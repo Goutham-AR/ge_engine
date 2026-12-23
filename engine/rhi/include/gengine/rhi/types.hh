@@ -13,7 +13,14 @@ namespace ge::rhi {
     enum class Format : u8 { Undefined, RGBA8Unorm, RGBA8Srgb, BGRA8Srgb, BGRA8Unorm, D32Float };
 
     enum class BufferUsage : u8 { None = 0, Storage = 1, Index = 2, TransferSrc = 4, TransferDst = 8 };
-    enum class TextureUsage : u8 { None = 0, Sampled = 1, ColorAttachment = 2, DepthAttachment = 4, TransferDst = 8 };
+    enum class TextureUsage : u8 {
+        None = 0,
+        Sampled = 1,
+        ColorAttachment = 2,
+        DepthAttachment = 4,
+        TransferDst = 8,
+        TransferSrc = 16,
+    };
 
     template <typename E>
     concept RhiFlags = std::is_same_v<E, BufferUsage> || std::is_same_v<E, TextureUsage>;
@@ -32,7 +39,15 @@ namespace ge::rhi {
     }
 
     enum class MemoryUsage : u8 { GpuOnly, CpuToGpu, GpuToCpu };
-    enum class TextureState : u8 { Undefined, TransferDst, ShaderRead, ColorAttachment, DepthAttachment, Present };
+    enum class TextureState : u8 {
+        Undefined,
+        TransferDst,
+        ShaderRead,
+        ColorAttachment,
+        DepthAttachment,
+        Present,
+        TransferSrc
+    };
     enum class IndexType : u8 { U16, U32 };
     enum class CompareOp : u8 { Less, Greater, Always };
     enum class CullMode : u8 { None, Back };

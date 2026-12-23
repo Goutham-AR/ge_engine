@@ -25,6 +25,9 @@ namespace ge::rhi {
         // Copies `size` bytes from the start of src to the start of dst (TransferSrc / TransferDst usage). The copy is
         // ordered before every command recorded after it, so no explicit buffer barrier is needed.
         virtual void copy_buffer(BufferHandle src, BufferHandle dst, u64 size) = 0;
+        // Copies mip 0 of a texture (which must be in TransferSrc and have TextureUsage::TransferSrc) into a buffer,
+        // tightly packed rows. Like copy_buffer it orders itself before everything recorded after it.
+        virtual void copy_texture_to_buffer(TextureHandle src, BufferHandle dst) = 0;
 
         virtual void begin_rendering(const RenderingDesc& desc) = 0;
         virtual void end_rendering() = 0;
