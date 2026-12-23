@@ -1,2 +1,9 @@
-Checks: "-*,bugprone-*,performance-*,modernize-*,-modernize-use-trailing-return-type,-bugprone-easily-swappable-parameters,-modernize-use-designated-initializers"
-HeaderFilterRegex: "/engine/(core|platform|runtime)/"
+# Disabled checks:
+#  - modernize-use-trailing-return-type: house style is leading return types.
+#  - bugprone-easily-swappable-parameters: too noisy for math/vector constructors.
+#  - modernize-use-designated-initializers: math types are deliberate positional aggregates (Vec3{x, y, z}).
+#  - modernize-use-std-print: keep toolchain floor at Xcode 16 libc++ (no <print>).
+Checks: "-*,bugprone-*,performance-*,modernize-*,-modernize-use-trailing-return-type,-bugprone-easily-swappable-parameters,-modernize-use-designated-initializers,-modernize-use-std-print"
+# Matched against full paths. The leading slash matters: "engine/" alone would also match
+# ".../g_engine/external/...", pulling third-party headers (GLFW) into tidy.
+HeaderFilterRegex: "/engine/"

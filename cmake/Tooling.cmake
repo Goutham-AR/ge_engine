@@ -25,7 +25,7 @@ endfunction()
 function(ge_tool_unavailable name tool version)
     add_custom_target(${name}
         COMMAND ${CMAKE_COMMAND} -E echo
-            "${name}: need ${GE_CLANG_TOOLS_VERSION}, found '${version}' (${tool}). Run: python3 -m pip install --user -r tools/requirements-dev.txt"
+            "${name}: need ${GE_CLANG_TOOLS_VERSION}, found '${version}' (${tool}). Run: python3 -m pip install -r tools/requirements-dev.txt"
         COMMAND ${CMAKE_COMMAND} -E false
         VERBATIM)
 endfunction()

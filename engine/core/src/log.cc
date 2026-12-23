@@ -1,7 +1,6 @@
 #include "gengine/core/log.hh"
 
 #include <cstdio>
-#include <print>
 #include <utility>
 
 namespace ge {
@@ -28,7 +27,7 @@ namespace ge {
 
         void default_sink(LogLevel level, std::string_view message) {
             std::FILE* out = (level >= LogLevel::Warn) ? stderr : stdout;
-            std::println(out, "[{}] {}", level_name(level), message);
+            std::fprintf(out, "[%s] %.*s\n", level_name(level), static_cast<int>(message.size()), message.data());
         }
     }  // namespace
 
