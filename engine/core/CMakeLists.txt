@@ -17,4 +17,5 @@ ge_add_module_tests(core
         tests/test_frame_stats.cc
         tests/test_fixed_stepper.cc
         tests/test_error.cc
+        tests/test_math_vec.cc
 )
