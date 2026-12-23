@@ -1,20 +1,9 @@
 #include "gengine/runtime/application.hh"
 
-#include <stdexcept>
-
 #include "gengine/core/timer.hh"
-#include "gengine/renderer/opengl/gl_api.hh"
 
 namespace ge {
-    Application::Application(const ApplicationConfig& config) : window_(config.window), stepper_(config.fixed_step) {
-        if (!gl::init(Window::gl_proc_loader())) {
-            throw std::runtime_error("Failed to initialise OpenGL");
-        }
-
-        const auto size = window_.framebuffer_size();
-        gl::set_viewport(0, 0, size.width, size.height);
-        window_.set_resize_callback([](i32 width, i32 height) { gl::set_viewport(0, 0, width, height); });
-    }
+    Application::Application(const ApplicationConfig& config) : window_(config.window), stepper_(config.fixed_step) {}
 
     Application::~Application() = default;
 
@@ -35,7 +24,6 @@ namespace ge {
 
             on_update(dt);
             on_render();
-            window_.swap_buffers();
         }
 
         on_shutdown();

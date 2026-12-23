@@ -11,7 +11,8 @@ if(GE_BUILD_TESTS)
     add_library(doctest INTERFACE)
     target_include_directories(doctest SYSTEM INTERFACE ${CMAKE_CURRENT_SOURCE_DIR}/doctest)
     add_library(doctest::doctest ALIAS doctest)
-endif()
 
-# --- glad: vendored, generated with: glad --api="gl:core=4.1" --extensions="" c ---
-add_subdirectory(glad)
+    # Shared doctest main so each module's test executable only lists its own test files.
+    add_library(gengine_test_main STATIC ${CMAKE_SOURCE_DIR}/engine/test_support/doctest_main.cc)
+    target_link_libraries(gengine_test_main PUBLIC doctest::doctest)
+endif()

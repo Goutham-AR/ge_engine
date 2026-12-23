@@ -11,15 +11,11 @@
 struct GLFWwindow;
 
 namespace ge {
-    // Function used to look up OpenGL entry points by name (matches glfwGetProcAddress / glad's loader).
-    using ProcAddress = void (*)();
-    using ProcLoader = ProcAddress (*)(const char* name);
-
     struct WindowConfig {
         std::string title = "g_engine";
         i32 width = 1280;
         i32 height = 720;
-        bool vsync = true;
+        bool vsync = true;  // Unused until the Vulkan swapchain lands in M3.
     };
 
     struct FramebufferSize {
@@ -27,7 +23,7 @@ namespace ge {
         i32 height;
     };
 
-    // Owns an OS window with an OpenGL 4.1 core context made current on the calling thread.
+    // Owns an OS window with no graphics context attached (graphics APIs create their own surface).
     class Window {
     public:
         using ResizeCallback = std::function<void(i32 width, i32 height)>;
@@ -46,7 +42,6 @@ namespace ge {
 
         // Clears last frame's input edges, then pumps OS events (updating input() and firing callbacks).
         void poll_events();
-        void swap_buffers();
 
         void set_title(const std::string& title);
 
@@ -57,8 +52,6 @@ namespace ge {
 
         // Only ONE callback can be registered. This limitation is on purpose; see Milestone 5 (events).
         void set_resize_callback(ResizeCallback callback) { resize_callback_ = std::move(callback); }
-
-        static ProcLoader gl_proc_loader();
 
     private:
         GLFWwindow* handle_ = nullptr;

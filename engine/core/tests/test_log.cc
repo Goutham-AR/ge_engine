@@ -8,9 +8,8 @@
 
 TEST_CASE("Log forwards formatted messages to the sink") {
     std::vector<std::pair<ge::LogLevel, std::string>> captured;
-    ge::Log::set_sink([&](ge::LogLevel level, std::string_view message) {
-        captured.emplace_back(level, std::string(message));
-    });
+    ge::Log::set_sink(
+        [&](ge::LogLevel level, std::string_view message) { captured.emplace_back(level, std::string(message)); });
 
     ge::Log::info("hello {} #{}", "world", 42);
     ge::Log::error("bad");

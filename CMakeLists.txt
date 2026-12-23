@@ -16,16 +16,16 @@ option(GE_BUILD_TESTS "Build unit tests" ON)
 option(GE_BUILD_SANDBOX "Build sandbox demos" ON)
 
 include(cmake/CompilerSettings.cmake)
+include(cmake/GeModule.cmake)
 include(cmake/Tooling.cmake)
+
+if(GE_BUILD_TESTS)
+    enable_testing()
+endif()
 
 add_subdirectory(external)
 add_subdirectory(engine)
 
 if(GE_BUILD_SANDBOX)
     add_subdirectory(sandbox)
-endif()
-
-if(GE_BUILD_TESTS)
-    enable_testing()
-    add_subdirectory(tests)
 endif()

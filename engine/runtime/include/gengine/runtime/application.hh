@@ -9,10 +9,10 @@ namespace ge {
         double fixed_step = 1.0 / 60.0;
     };
 
-    // Owns the window, the OpenGL context and the main loop. A game subclasses it and overrides hooks.
+    // Owns the window and the main loop. A game subclasses it and overrides hooks.
     class Application {
     public:
-        // Throws std::runtime_error if the window or OpenGL cannot be initialised.
+        // Throws std::runtime_error if the window cannot be created.
         explicit Application(const ApplicationConfig& config = {});
         virtual ~Application();
 

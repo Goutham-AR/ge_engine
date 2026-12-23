@@ -44,22 +44,17 @@ namespace ge {
             }
         }
 
-        glfwWindowHint(GLFW_CONTEXT_VERSION_MAJOR, 4);
-        glfwWindowHint(GLFW_CONTEXT_VERSION_MINOR, 1);
-        glfwWindowHint(GLFW_OPENGL_PROFILE, GLFW_OPENGL_CORE_PROFILE);
-        glfwWindowHint(GLFW_OPENGL_FORWARD_COMPAT, GLFW_TRUE);  // mandatory on macOS
+        // No client API: the window owns no graphics context. Vulkan attaches its own surface (M3).
+        glfwWindowHint(GLFW_CLIENT_API, GLFW_NO_API);
 
         handle_ = glfwCreateWindow(config.width, config.height, config.title.c_str(), nullptr, nullptr);
         if (handle_ == nullptr) {
             if (g_window_count == 0) {
                 glfwTerminate();
             }
-            throw std::runtime_error("Failed to create window / OpenGL 4.1 core context");
+            throw std::runtime_error("Failed to create window");
         }
         ++g_window_count;
-
-        glfwMakeContextCurrent(handle_);
-        glfwSwapInterval(config.vsync ? 1 : 0);
 
         // Callbacks are plain C function pointers, so we reach `this` through GLFW's user pointer.
         // Captureless lambdas inside a member function may touch private members.
@@ -108,8 +103,6 @@ namespace ge {
         glfwPollEvents();
     }
 
-    void Window::swap_buffers() { glfwSwapBuffers(handle_); }
-
     void Window::set_title(const std::string& title) { glfwSetWindowTitle(handle_, title.c_str()); }
 
     FramebufferSize Window::framebuffer_size() const {
@@ -118,6 +111,4 @@ namespace ge {
         glfwGetFramebufferSize(handle_, &width, &height);
         return {width, height};
     }
-
-    ProcLoader Window::gl_proc_loader() { return glfwGetProcAddress; }
 }  // namespace ge

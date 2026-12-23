@@ -1,0 +1,18 @@
+ge_add_module(core
+    SOURCES
+        src/version.cc
+        src/log.cc
+        src/frame_stats.cc
+        src/fixed_stepper.cc
+)
+target_compile_definitions(gengine_core PRIVATE GE_VERSION="${PROJECT_VERSION}")
+
+ge_add_module_tests(core
+    SOURCES
+        tests/test_version.cc
+        tests/test_log.cc
+        tests/test_assert.cc
+        tests/test_timer.cc
+        tests/test_frame_stats.cc
+        tests/test_fixed_stepper.cc
+)
