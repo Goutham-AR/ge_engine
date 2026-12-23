@@ -20,6 +20,7 @@ namespace ge::rhi::vulkan {
         bool variable_descriptor_count = false;
         bool sampled_image_array_non_uniform_indexing = false;
         bool storage_buffer_array_non_uniform_indexing = false;
+        bool shader_draw_parameters = false;  // Vulkan 1.1; Slang's SV_VertexID needs it
     };
 
     // Names (Vulkan spelling) of every required capability that is missing; empty means the device qualifies.

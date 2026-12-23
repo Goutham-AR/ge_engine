@@ -6,7 +6,7 @@
 
 namespace ge::rhi::vulkan {
     std::vector<std::string> missing_requirements(const DeviceFeatures& f) {
-        const std::array<std::pair<bool, const char*>, 12> checks = {{
+        const std::array<std::pair<bool, const char*>, 13> checks = {{
             {f.api_1_3, "apiVersion 1.3"},
             {f.has_swapchain_extension, "VK_KHR_swapchain"},
             {f.dynamic_rendering, "dynamicRendering"},
@@ -19,6 +19,7 @@ namespace ge::rhi::vulkan {
             {f.variable_descriptor_count, "descriptorBindingVariableDescriptorCount"},
             {f.sampled_image_array_non_uniform_indexing, "shaderSampledImageArrayNonUniformIndexing"},
             {f.storage_buffer_array_non_uniform_indexing, "shaderStorageBufferArrayNonUniformIndexing"},
+            {f.shader_draw_parameters, "shaderDrawParameters"},
         }};
         std::vector<std::string> missing;
         for (const auto& [ok, name] : checks) {

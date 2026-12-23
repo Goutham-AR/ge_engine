@@ -114,6 +114,12 @@ namespace ge::rhi::vulkan {
 
     void VulkanCommandList::end_rendering() { vkCmdEndRendering(cmd_); }
 
-    // Implemented with pipelines (Task 7).
-    void VulkanCommandList::bind_pipeline(PipelineHandle) { GE_ASSERT(false, "bind_pipeline: not yet"); }
+    void VulkanCommandList::bind_pipeline(PipelineHandle handle) {
+        const VulkanPipeline* pipeline = device_.pipeline(handle);
+        GE_ASSERT(pipeline != nullptr, "bind_pipeline: stale pipeline handle");
+        if (pipeline == nullptr) {
+            return;
+        }
+        vkCmdBindPipeline(cmd_, VK_PIPELINE_BIND_POINT_GRAPHICS, pipeline->pipeline);
+    }
 }  // namespace ge::rhi::vulkan

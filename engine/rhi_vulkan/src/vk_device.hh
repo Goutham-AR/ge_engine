@@ -77,6 +77,7 @@ namespace ge::rhi::vulkan {
         // Live-resource lookups for command recording; nullptr for stale handles.
         [[nodiscard]] const VulkanBuffer* buffer(BufferHandle handle) const { return buffers_.get(handle); }
         [[nodiscard]] const VulkanTexture* texture(TextureHandle handle) const { return textures_.get(handle); }
+        [[nodiscard]] const VulkanPipeline* pipeline(PipelineHandle handle) const { return pipelines_.get(handle); }
 
     private:
         VulkanDevice() = default;
@@ -128,6 +129,7 @@ namespace ge::rhi::vulkan {
         HandlePool<VulkanBuffer, BufferTag> buffers_;
         HandlePool<VulkanTexture, TextureTag> textures_;
         HandlePool<VulkanSampler, SamplerTag> samplers_;
+        HandlePool<VulkanPipeline, PipelineTag> pipelines_;
 
         VkCommandPool immediate_pool_ = VK_NULL_HANDLE;
         VkCommandBuffer immediate_cmd_ = VK_NULL_HANDLE;

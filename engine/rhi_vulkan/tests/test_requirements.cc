@@ -20,6 +20,7 @@ namespace {
             .variable_descriptor_count = true,
             .sampled_image_array_non_uniform_indexing = true,
             .storage_buffer_array_non_uniform_indexing = true,
+            .shader_draw_parameters = true,
         };
     }
 }  // namespace
@@ -35,7 +36,14 @@ TEST_CASE("missing dynamicRendering is reported by name") {
 }
 
 TEST_CASE("every missing requirement is reported") {
-    CHECK(ge::rhi::vulkan::missing_requirements(ge::rhi::vulkan::DeviceFeatures{}).size() == 12);
+    CHECK(ge::rhi::vulkan::missing_requirements(ge::rhi::vulkan::DeviceFeatures{}).size() == 13);
+}
+
+TEST_CASE("missing shaderDrawParameters is reported by name") {
+    // Slang's SV_VertexID lowers to the SPIR-V DrawParameters capability.
+    auto features = all_present();
+    features.shader_draw_parameters = false;
+    CHECK(ge::rhi::vulkan::missing_requirements(features) == std::vector<std::string>{"shaderDrawParameters"});
 }
 
 TEST_CASE("bindless counts that fit the per-set limit are unchanged") {

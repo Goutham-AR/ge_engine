@@ -37,6 +37,10 @@ namespace ge::rhi::vulkan {
         u32 bindless = kNoBindlessIndex;
     };
 
+    struct VulkanPipeline {
+        VkPipeline pipeline = VK_NULL_HANDLE;
+    };
+
     struct StateInfo {
         VkImageLayout layout;
         VkPipelineStageFlags2 stages;

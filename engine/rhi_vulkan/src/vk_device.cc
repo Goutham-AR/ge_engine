@@ -48,7 +48,9 @@ namespace ge::rhi::vulkan {
             VkPhysicalDeviceVulkan13Features f13{.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_VULKAN_1_3_FEATURES};
             VkPhysicalDeviceVulkan12Features f12{.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_VULKAN_1_2_FEATURES,
                                                  .pNext = &f13};
-            VkPhysicalDeviceFeatures2 features{.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_FEATURES_2, .pNext = &f12};
+            VkPhysicalDeviceVulkan11Features f11{.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_VULKAN_1_1_FEATURES,
+                                                 .pNext = &f12};
+            VkPhysicalDeviceFeatures2 features{.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_FEATURES_2, .pNext = &f11};
             vkGetPhysicalDeviceFeatures2(device, &features);
             out.dynamic_rendering = f13.dynamicRendering == VK_TRUE;
             out.synchronization2 = f13.synchronization2 == VK_TRUE;
@@ -60,14 +62,11 @@ namespace ge::rhi::vulkan {
             out.variable_descriptor_count = f12.descriptorBindingVariableDescriptorCount == VK_TRUE;
             out.sampled_image_array_non_uniform_indexing = f12.shaderSampledImageArrayNonUniformIndexing == VK_TRUE;
             out.storage_buffer_array_non_uniform_indexing = f12.shaderStorageBufferArrayNonUniformIndexing == VK_TRUE;
+            out.shader_draw_parameters = f11.shaderDrawParameters == VK_TRUE;
             return out;
         }
 
         std::atomic<u32> g_process_validation_errors{0};
-
-        std::unexpected<Error> not_yet(std::string_view what) {
-            return make_error(ErrorCode::Unsupported, "{} is not implemented yet (M3 in progress)", what);
-        }
     }  // namespace
 
     u32 process_validation_error_count() { return g_process_validation_errors.load(); }
@@ -351,7 +350,10 @@ namespace ge::rhi::vulkan {
                                              .descriptorBindingPartiallyBound = VK_TRUE,
                                              .descriptorBindingVariableDescriptorCount = VK_TRUE,
                                              .runtimeDescriptorArray = VK_TRUE};
-        const VkPhysicalDeviceFeatures2 features{.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_FEATURES_2, .pNext = &f12};
+        VkPhysicalDeviceVulkan11Features f11{.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_VULKAN_1_1_FEATURES,
+                                             .pNext = &f12,
+                                             .shaderDrawParameters = VK_TRUE};
+        const VkPhysicalDeviceFeatures2 features{.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_FEATURES_2, .pNext = &f11};
         const VkDeviceCreateInfo info{.sType = VK_STRUCTURE_TYPE_DEVICE_CREATE_INFO,
                                       .pNext = &features,
                                       .queueCreateInfoCount = 1,
@@ -478,10 +480,12 @@ namespace ge::rhi::vulkan {
     // Resources the caller never destroyed: report and destroy them (the GPU is idle) so VMA's leak assert never
     // fires and nothing reaches vkDestroyDevice alive.
     void VulkanDevice::release_live_resources() {
-        if (const u32 live = buffers_.size() + textures_.size() + samplers_.size(); live > 0) {
+        if (const u32 live = buffers_.size() + textures_.size() + samplers_.size() + pipelines_.size(); live > 0) {
             try {  // runs from the destructor: a failed log (bad_alloc while formatting) must not escape it
-                Log::warn("Vulkan device destroyed with {} live resources ({} buffers, {} textures, {} samplers)", live,
-                          buffers_.size(), textures_.size(), samplers_.size());
+                Log::warn(
+                    "Vulkan device destroyed with {} live resources ({} buffers, {} textures, {} samplers, {} "
+                    "pipelines)",
+                    live, buffers_.size(), textures_.size(), samplers_.size(), pipelines_.size());
             } catch (...) {  // NOLINT(bugprone-empty-catch): nothing useful to do if logging itself fails
             }
         }
@@ -493,6 +497,7 @@ namespace ge::rhi::vulkan {
             }
         });
         samplers_.drain([&](VulkanSampler&& s) { vkDestroySampler(device_, s.sampler, nullptr); });
+        pipelines_.drain([&](VulkanPipeline&& p) { vkDestroyPipeline(device_, p.pipeline, nullptr); });
     }
 
     Result<void> VulkanDevice::create_immediate_context() {
@@ -575,10 +580,4 @@ namespace ge::rhi::vulkan {
             deletion_queue_.collect(frame_index_ - 1);
         }
     }
-
-    // Filled in by later M3 tasks (5: resources, 6: frames, 7: pipelines).
-    Result<PipelineHandle> VulkanDevice::create_graphics_pipeline(const PipelineDesc&) {
-        return not_yet("create_graphics_pipeline");
-    }
-    bool VulkanDevice::destroy(PipelineHandle) { return false; }
 }  // namespace ge::rhi::vulkan
