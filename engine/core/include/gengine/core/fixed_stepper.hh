@@ -9,10 +9,10 @@ namespace ge {
         // Feed the real elapsed frame time; returns how many fixed updates to run this frame.
         int advance(double frame_dt);
 
-        double step() const { return step_; }
+        [[nodiscard]] double step() const { return step_; }
 
         // Fraction (0..1) of the next step already elapsed; used to interpolate rendering.
-        double alpha() const { return accumulator_ / step_; }
+        [[nodiscard]] double alpha() const { return accumulator_ / step_; }
 
     private:
         double step_;

@@ -1,5 +1,6 @@
 #include "gengine/core/math/mat4.hh"
 
+#include <array>
 #include <cmath>
 
 namespace ge {
@@ -7,10 +8,10 @@ namespace ge {
     std::optional<Mat4> inverse(const Mat4& m) {
         // a[r][c] is row r, column c.
         const auto& col = m.columns;
-        const f32 a[4][4] = {{col[0].x, col[1].x, col[2].x, col[3].x},
-                             {col[0].y, col[1].y, col[2].y, col[3].y},
-                             {col[0].z, col[1].z, col[2].z, col[3].z},
-                             {col[0].w, col[1].w, col[2].w, col[3].w}};
+        const std::array<std::array<f32, 4>, 4> a{{{{col[0].x, col[1].x, col[2].x, col[3].x}},
+                                                   {{col[0].y, col[1].y, col[2].y, col[3].y}},
+                                                   {{col[0].z, col[1].z, col[2].z, col[3].z}},
+                                                   {{col[0].w, col[1].w, col[2].w, col[3].w}}}};
 
         // 2x2 sub-determinants of the top two rows (s) and bottom two rows (c).
         const f32 s0 = a[0][0] * a[1][1] - a[1][0] * a[0][1];
@@ -34,7 +35,7 @@ namespace ge {
         const f32 inv_det = 1.0f / det;
 
         // r[row][column] of the inverse.
-        f32 r[4][4];
+        std::array<std::array<f32, 4>, 4> r{};
         r[0][0] = (a[1][1] * c5 - a[1][2] * c4 + a[1][3] * c3) * inv_det;
         r[0][1] = (-a[0][1] * c5 + a[0][2] * c4 - a[0][3] * c3) * inv_det;
         r[0][2] = (a[3][1] * s5 - a[3][2] * s4 + a[3][3] * s3) * inv_det;

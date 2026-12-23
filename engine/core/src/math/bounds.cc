@@ -13,9 +13,9 @@ namespace ge {
 
     Aabb transform(const Aabb& box, const Mat4& m) {
         Aabb result{};
-        for (int i = 0; i < 8; ++i) {
-            const Vec3 corner{(i & 1) ? box.max.x : box.min.x, (i & 2) ? box.max.y : box.min.y,
-                              (i & 4) ? box.max.z : box.min.z};
+        for (unsigned i = 0; i < 8; ++i) {
+            const Vec3 corner{(i & 1U) ? box.max.x : box.min.x, (i & 2U) ? box.max.y : box.min.y,
+                              (i & 4U) ? box.max.z : box.min.z};
             const Vec3 p = transform_point(m, corner);
             if (i == 0) {
                 result = Aabb{p, p};

@@ -1,6 +1,7 @@
 #pragma once
 
 #include <array>
+#include <cstdint>
 
 #include "gengine/core/math/mat4.hh"
 #include "gengine/core/math/vec.hh"
@@ -29,7 +30,7 @@ namespace ge {
     };
 
     // Plane order in Frustum::planes.
-    enum FrustumPlane : std::size_t { plane_left, plane_right, plane_bottom, plane_top, plane_near, plane_far };
+    enum FrustumPlane : std::uint8_t { plane_left, plane_right, plane_bottom, plane_top, plane_near, plane_far };
 
     struct Frustum {
         // Order: left, right, bottom, top, near, far (see FrustumPlane). Normalized, pointing inward.

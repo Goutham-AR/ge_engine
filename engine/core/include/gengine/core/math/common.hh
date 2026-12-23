@@ -2,12 +2,13 @@
 
 #include <algorithm>
 #include <cmath>
+#include <numbers>
 
 #include "gengine/core/types.hh"
 
 namespace ge {
 
-    inline constexpr f32 kPi = 3.14159265358979323846f;
+    inline constexpr f32 kPi = std::numbers::pi_v<f32>;
 
     constexpr f32 radians(f32 degrees) { return degrees * (kPi / 180.0f); }
 

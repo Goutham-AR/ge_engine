@@ -40,7 +40,7 @@ namespace ge {
         Window(Window&&) = delete;
         Window& operator=(Window&&) = delete;
 
-        bool should_close() const;
+        [[nodiscard]] bool should_close() const;
         void request_close();
 
         // Clears last frame's input edges, then pumps OS events (updating input() and firing callbacks).
@@ -49,9 +49,9 @@ namespace ge {
         void set_title(const std::string& title);
 
         // In pixels (differs from the window size on Retina displays).
-        FramebufferSize framebuffer_size() const;
+        [[nodiscard]] FramebufferSize framebuffer_size() const;
 
-        const InputState& input() const { return input_; }
+        [[nodiscard]] const InputState& input() const { return input_; }
 
         // Only ONE callback can be registered. This limitation is on purpose; see Milestone 5 (events).
         void set_resize_callback(ResizeCallback callback) { resize_callback_ = std::move(callback); }

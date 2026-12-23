@@ -1,2 +1,2 @@
-Checks: "-*,bugprone-*,performance-*,modernize-*,-modernize-use-trailing-return-type,-bugprone-easily-swappable-parameters"
-HeaderFilterRegex: "engine/.*"
+Checks: "-*,bugprone-*,performance-*,modernize-*,-modernize-use-trailing-return-type,-bugprone-easily-swappable-parameters,-modernize-use-designated-initializers"
+HeaderFilterRegex: "/engine/(core|platform|runtime)/"

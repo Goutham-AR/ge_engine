@@ -1,12 +1,13 @@
 #pragma once
 
+#include <cstdint>
 #include <format>
 #include <functional>
 #include <string_view>
 #include <utility>
 
 namespace ge {
-    enum class LogLevel { Trace, Info, Warn, Error };
+    enum class LogLevel : std::uint8_t { Trace, Info, Warn, Error };
 
     using LogSink = std::function<void(LogLevel, std::string_view)>;
 

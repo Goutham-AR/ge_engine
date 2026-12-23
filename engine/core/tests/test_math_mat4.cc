@@ -37,15 +37,19 @@ TEST_CASE("inverse times matrix is identity") {
     const Mat4 m = translation({1, 2, 3}) * scaling({2, 3, 4});
     const auto inv = inverse(m);
     REQUIRE(inv.has_value());
-    CHECK(approx_equal(*inv * m, Mat4::identity()));
-    CHECK(approx_equal(m * *inv, Mat4::identity()));
+    const Mat4 inv_m =
+        inv.value_or(Mat4::identity());  // REQUIRE above guarantees a value; tidy cannot see doctest asserts.
+    CHECK(approx_equal(inv_m * m, Mat4::identity()));
+    CHECK(approx_equal(m * inv_m, Mat4::identity()));
 }
 
 TEST_CASE("inverse of a general matrix") {
     const Mat4 m = perspective(radians(60.0f), 1.5f, 0.1f, 50.0f) * look_at({3, 4, 5}, {0, 1, 0}, {0, 1, 0});
     const auto inv = inverse(m);
     REQUIRE(inv.has_value());
-    CHECK(approx_equal(*inv * m, Mat4::identity(), 1e-3f));
+    const Mat4 inv_m =
+        inv.value_or(Mat4::identity());  // REQUIRE above guarantees a value; tidy cannot see doctest asserts.
+    CHECK(approx_equal(inv_m * m, Mat4::identity(), 1e-3f));
 }
 
 TEST_CASE("inverse of singular matrix is nullopt") { CHECK_FALSE(inverse(scaling({1, 0, 1})).has_value()); }

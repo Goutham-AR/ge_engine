@@ -1,5 +1,6 @@
 #pragma once
 
+#include <cstdint>
 #include <expected>
 #include <format>
 #include <string>
@@ -7,7 +8,7 @@
 #include <utility>
 
 namespace ge {
-    enum class ErrorCode { Unknown, InvalidArgument, NotFound, IoError, PlatformError, Unsupported };
+    enum class ErrorCode : std::uint8_t { Unknown, InvalidArgument, NotFound, IoError, PlatformError, Unsupported };
 
     struct Error {
         ErrorCode code = ErrorCode::Unknown;

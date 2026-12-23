@@ -9,8 +9,8 @@ namespace ge {
         // Feed one frame's delta time. Returns true when fps()/frame_ms() were just refreshed.
         bool tick(double dt);
 
-        double fps() const { return fps_; }
-        double frame_ms() const { return frame_ms_; }
+        [[nodiscard]] double fps() const { return fps_; }
+        [[nodiscard]] double frame_ms() const { return frame_ms_; }
 
     private:
         double interval_;

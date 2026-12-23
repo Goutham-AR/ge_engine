@@ -11,7 +11,7 @@ namespace ge {
             return false;
         }
 
-        const double frames = static_cast<double>(frames_);
+        const auto frames = static_cast<double>(frames_);
         fps_ = frames / accumulated_;
         frame_ms_ = 1000.0 * accumulated_ / frames;
 
