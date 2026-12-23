@@ -225,3 +225,93 @@ TEST_CASE("destroy buffer used by the previous frame") {
     device->wait_idle();
     CHECK(device->validation_error_count() == 0);
 }
+
+namespace {
+    // A window-backed device for frame tests; the window must outlive the device.
+    struct WindowDevice {
+        std::unique_ptr<ge::Window> window;
+        std::unique_ptr<ge::rhi::Device> device;
+        ge::u32 width = 0;
+        ge::u32 height = 0;
+    };
+
+    WindowDevice make_window_device(const char* title) {
+        WindowDevice out;
+        auto window = ge::Window::create({.title = title, .width = 320, .height = 240});
+        REQUIRE(window.has_value());
+        out.window = std::move(*window);
+        auto surface = out.window->native_surface();
+        REQUIRE(surface.has_value());
+        const auto size = out.window->framebuffer_size();
+        out.width = static_cast<ge::u32>(size.width);
+        out.height = static_cast<ge::u32>(size.height);
+        auto device = ge::rhi::vulkan::create_device(
+            {.enable_validation = true, .surface = *surface, .width = out.width, .height = out.height});
+        REQUIRE_MESSAGE(device.has_value(), (device ? "" : device.error().message));
+        out.device = std::move(*device);
+        return out;
+    }
+}  // namespace
+
+TEST_CASE("depth attachment reused by consecutive frames has no write-after-write hazard") {
+    // Frames in flight share one depth buffer: the Undefined -> DepthAttachment transition of frame N must be
+    // ordered after frame N-1's depth writes (synchronization validation reports WRITE_AFTER_WRITE otherwise).
+    const ValidationGuard guard;
+    auto ctx = make_window_device("depth reuse test");
+    auto depth = ctx.device->create_texture({.width = ctx.width,
+                                             .height = ctx.height,
+                                             .format = ge::rhi::Format::D32Float,
+                                             .usage = ge::rhi::TextureUsage::DepthAttachment});
+    REQUIRE(depth.has_value());
+    for (int i = 0; i < 4; ++i) {
+        auto frame = ctx.device->begin_frame(ctx.width, ctx.height);
+        REQUIRE(frame.has_value());
+        const std::optional<ge::rhi::Frame>& maybe = *frame;
+        REQUIRE(maybe.has_value());
+        if (maybe.has_value()) {
+            const ge::rhi::Frame& f = *maybe;
+            f.cmd->texture_barrier(f.backbuffer, ge::rhi::TextureState::Undefined,
+                                   ge::rhi::TextureState::ColorAttachment);
+            f.cmd->texture_barrier(*depth, ge::rhi::TextureState::Undefined, ge::rhi::TextureState::DepthAttachment);
+            f.cmd->begin_rendering({.color = {.texture = f.backbuffer},
+                                    .depth = ge::rhi::DepthAttachment{.texture = *depth},
+                                    .width = f.width,
+                                    .height = f.height});
+            f.cmd->end_rendering();
+            f.cmd->texture_barrier(f.backbuffer, ge::rhi::TextureState::ColorAttachment,
+                                   ge::rhi::TextureState::Present);
+        }
+        REQUIRE(ctx.device->end_frame().has_value());
+    }
+    CHECK(ctx.device->destroy(*depth));
+    ctx.device->wait_idle();
+    CHECK(ctx.device->validation_error_count() == 0);
+}
+
+TEST_CASE("upload into a buffer that an in-flight frame reads is ordered after the read") {
+    // upload_buffer is a separate submission: it must not overwrite the buffer before the frame's copy has read it.
+    const ValidationGuard guard;
+    auto ctx = make_window_device("upload ordering test");
+    auto src = ctx.device->create_buffer({.size = 64});
+    auto dst = ctx.device->create_buffer({.size = 64});
+    REQUIRE(src.has_value());
+    REQUIRE(dst.has_value());
+    {
+        auto frame = ctx.device->begin_frame(ctx.width, ctx.height);
+        REQUIRE(frame.has_value());
+        const std::optional<ge::rhi::Frame>& maybe = *frame;
+        REQUIRE(maybe.has_value());
+        if (maybe.has_value()) {
+            const ge::rhi::Frame& f = *maybe;
+            f.cmd->copy_buffer(*src, *dst, 64);
+            f.cmd->texture_barrier(f.backbuffer, ge::rhi::TextureState::Undefined, ge::rhi::TextureState::Present);
+        }
+        REQUIRE(ctx.device->end_frame().has_value());
+    }
+    const std::array<std::byte, 64> data{};
+    REQUIRE(ctx.device->upload_buffer(*src, data).has_value());  // the frame above may still be reading src
+    CHECK(ctx.device->destroy(*src));
+    CHECK(ctx.device->destroy(*dst));
+    ctx.device->wait_idle();
+    CHECK(ctx.device->validation_error_count() == 0);
+}

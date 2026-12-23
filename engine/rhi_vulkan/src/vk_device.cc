@@ -201,8 +201,18 @@ namespace ge::rhi::vulkan {
             layers.push_back(kValidationLayer);
         }
 
+        // Synchronization validation is opt-in in the layer; without it missing barriers pass core validation.
+        const VkBool32 validate_sync = VK_TRUE;
+        const VkLayerSettingEXT layer_setting{.pLayerName = kValidationLayer,
+                                              .pSettingName = "validate_sync",
+                                              .type = VK_LAYER_SETTING_TYPE_BOOL32_EXT,
+                                              .valueCount = 1,
+                                              .pValues = &validate_sync};
+        const VkLayerSettingsCreateInfoEXT layer_settings{
+            .sType = VK_STRUCTURE_TYPE_LAYER_SETTINGS_CREATE_INFO_EXT, .settingCount = 1, .pSettings = &layer_setting};
         const VkDebugUtilsMessengerCreateInfoEXT messenger_info{
             .sType = VK_STRUCTURE_TYPE_DEBUG_UTILS_MESSENGER_CREATE_INFO_EXT,
+            .pNext = &layer_settings,
             .messageSeverity =
                 VK_DEBUG_UTILS_MESSAGE_SEVERITY_WARNING_BIT_EXT | VK_DEBUG_UTILS_MESSAGE_SEVERITY_ERROR_BIT_EXT,
             .messageType = VK_DEBUG_UTILS_MESSAGE_TYPE_GENERAL_BIT_EXT |
@@ -537,6 +547,16 @@ namespace ge::rhi::vulkan {
         if (const VkResult result = vkBeginCommandBuffer(immediate_cmd_, &begin); result != VK_SUCCESS) {
             return vk_error("vkBeginCommandBuffer", result);
         }
+        // Submissions are not memory-ordered against each other: wait for earlier work (e.g. an in-flight frame still
+        // reading a buffer this upload overwrites) before anything recorded here runs.
+        const VkMemoryBarrier2 ordering{.sType = VK_STRUCTURE_TYPE_MEMORY_BARRIER_2,
+                                        .srcStageMask = VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT,
+                                        .srcAccessMask = VK_ACCESS_2_MEMORY_WRITE_BIT,
+                                        .dstStageMask = VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT,
+                                        .dstAccessMask = VK_ACCESS_2_MEMORY_READ_BIT | VK_ACCESS_2_MEMORY_WRITE_BIT};
+        const VkDependencyInfo ordering_dependency{
+            .sType = VK_STRUCTURE_TYPE_DEPENDENCY_INFO, .memoryBarrierCount = 1, .pMemoryBarriers = &ordering};
+        vkCmdPipelineBarrier2(immediate_cmd_, &ordering_dependency);
         // The bindless set is bound up front so recorded draws/dispatches can index it.
         vkCmdBindDescriptorSets(immediate_cmd_, VK_PIPELINE_BIND_POINT_GRAPHICS, pipeline_layout_, 0, 1, &bindless_set_,
                                 0, nullptr);

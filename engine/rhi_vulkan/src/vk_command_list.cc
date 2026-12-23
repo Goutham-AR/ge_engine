@@ -41,6 +41,16 @@ namespace ge::rhi::vulkan {
         GE_ASSERT(size <= from->size && size <= to->size, "copy_buffer: size exceeds a buffer");
         const VkBufferCopy region{.size = size};
         vkCmdCopyBuffer(cmd_, from->buffer, to->buffer, 1, &region);
+        // texture_barrier is the only explicit barrier API until the M5 render graph, so a copy orders itself
+        // before everything recorded after it (reads and writes of either buffer).
+        const VkMemoryBarrier2 barrier{.sType = VK_STRUCTURE_TYPE_MEMORY_BARRIER_2,
+                                       .srcStageMask = VK_PIPELINE_STAGE_2_ALL_TRANSFER_BIT,
+                                       .srcAccessMask = VK_ACCESS_2_TRANSFER_READ_BIT | VK_ACCESS_2_TRANSFER_WRITE_BIT,
+                                       .dstStageMask = VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT,
+                                       .dstAccessMask = VK_ACCESS_2_MEMORY_READ_BIT | VK_ACCESS_2_MEMORY_WRITE_BIT};
+        const VkDependencyInfo dependency{
+            .sType = VK_STRUCTURE_TYPE_DEPENDENCY_INFO, .memoryBarrierCount = 1, .pMemoryBarriers = &barrier};
+        vkCmdPipelineBarrier2(cmd_, &dependency);
     }
 
     void VulkanCommandList::push_constants(std::span<const std::byte> data) {

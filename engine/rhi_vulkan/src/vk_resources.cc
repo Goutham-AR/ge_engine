@@ -44,7 +44,9 @@ namespace ge::rhi::vulkan {
     StateInfo state_info(TextureState state) {
         switch (state) {
             case TextureState::Undefined:
-                return {VK_IMAGE_LAYOUT_UNDEFINED, VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT, VK_ACCESS_2_NONE};
+                // Discards the contents, but earlier writes (a depth buffer shared by frames in flight) must still
+                // be ordered before the layout transition's own write: a write-after-write needs MEMORY_WRITE here.
+                return {VK_IMAGE_LAYOUT_UNDEFINED, VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT, VK_ACCESS_2_MEMORY_WRITE_BIT};
             case TextureState::TransferDst:
                 return {VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, VK_PIPELINE_STAGE_2_ALL_TRANSFER_BIT,
                         VK_ACCESS_2_TRANSFER_WRITE_BIT};
