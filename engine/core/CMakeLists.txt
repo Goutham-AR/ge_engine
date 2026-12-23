@@ -7,6 +7,7 @@ ge_add_module(core
         src/error.cc
         src/math/mat4.cc
         src/math/quat.cc
+        src/math/bounds.cc
 )
 target_compile_definitions(gengine_core PRIVATE GE_VERSION="${PROJECT_VERSION}")
 
@@ -22,4 +23,5 @@ ge_add_module_tests(core
         tests/test_math_vec.cc
         tests/test_math_mat4.cc
         tests/test_math_quat.cc
+        tests/test_math_bounds.cc
 )
