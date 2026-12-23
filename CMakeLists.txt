@@ -13,6 +13,7 @@ endif()
 option(GE_ENABLE_ASAN "Build with AddressSanitizer and UBSan" OFF)
 option(GE_WARNINGS_AS_ERRORS "Treat compiler warnings as errors" OFF)
 option(GE_BUILD_TESTS "Build unit tests" ON)
+option(GE_ENABLE_PROFILING "Enable Tracy profiling instrumentation" ON)
 option(GE_BUILD_SANDBOX "Build sandbox demos" ON)
 
 include(cmake/CompilerSettings.cmake)

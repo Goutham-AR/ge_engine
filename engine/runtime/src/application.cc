@@ -4,6 +4,7 @@
 
 #include "gengine/core/assert.hh"
 #include "gengine/core/log.hh"
+#include "gengine/core/profile.hh"
 #include "gengine/core/timer.hh"
 
 namespace ge {
@@ -35,15 +36,30 @@ namespace ge {
         while (!window_->should_close()) {
             const double dt = frame_timer.lap();
 
-            window_->poll_events();
+            GE_PROFILE_FRAME();
 
-            const int steps = stepper_.advance(dt);
-            for (int i = 0; i < steps; ++i) {
-                on_fixed_update(stepper_.step());
+            {
+                GE_PROFILE_ZONE("poll_events");
+                window_->poll_events();
             }
 
-            on_update(dt);
-            on_render();
+            {
+                GE_PROFILE_ZONE("fixed_update");
+                const int steps = stepper_.advance(dt);
+                for (int i = 0; i < steps; ++i) {
+                    on_fixed_update(stepper_.step());
+                }
+            }
+
+            {
+                GE_PROFILE_ZONE("update");
+                on_update(dt);
+            }
+
+            {
+                GE_PROFILE_ZONE("render");
+                on_render();
+            }
         }
 
         on_shutdown();

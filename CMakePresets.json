@@ -20,18 +20,25 @@
             "name": "ci",
             "inherits": "base",
             "cacheVariables": { "CMAKE_BUILD_TYPE": "RelWithDebInfo", "GE_WARNINGS_AS_ERRORS": "ON" }
+        },
+        {
+            "name": "shipping",
+            "inherits": "base",
+            "cacheVariables": { "CMAKE_BUILD_TYPE": "Release", "GE_ENABLE_PROFILING": "OFF" }
         }
     ],
     "buildPresets": [
         { "name": "dev-debug", "configurePreset": "dev-debug" },
         { "name": "dev-release", "configurePreset": "dev-release" },
         { "name": "asan", "configurePreset": "asan" },
-        { "name": "ci", "configurePreset": "ci" }
+        { "name": "ci", "configurePreset": "ci" },
+        { "name": "shipping", "configurePreset": "shipping" }
     ],
     "testPresets": [
         { "name": "dev-debug", "configurePreset": "dev-debug", "output": { "outputOnFailure": true } },
         { "name": "dev-release", "configurePreset": "dev-release", "output": { "outputOnFailure": true } },
         { "name": "asan", "configurePreset": "asan", "output": { "outputOnFailure": true } },
-        { "name": "ci", "configurePreset": "ci", "output": { "outputOnFailure": true } }
+        { "name": "ci", "configurePreset": "ci", "output": { "outputOnFailure": true } },
+        { "name": "shipping", "configurePreset": "shipping", "output": { "outputOnFailure": true } }
     ]
 }
