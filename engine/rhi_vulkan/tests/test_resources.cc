@@ -206,11 +206,14 @@ TEST_CASE("destroy buffer used by the previous frame") {
     {
         auto frame = device->begin_frame(static_cast<ge::u32>(size.width), static_cast<ge::u32>(size.height));
         REQUIRE(frame.has_value());
-        REQUIRE(frame->has_value());
-        auto& cmd = *(*frame)->cmd;
-        cmd.copy_buffer(*dst, *during, 64);
-        CHECK(device->destroy(*during));
-        cmd.texture_barrier((*frame)->backbuffer, ge::rhi::TextureState::Undefined, ge::rhi::TextureState::Present);
+        const std::optional<ge::rhi::Frame>& maybe = *frame;
+        REQUIRE(maybe.has_value());
+        if (maybe.has_value()) {  // explicit guard: clang-tidy cannot see through doctest's REQUIRE
+            const ge::rhi::Frame& f = *maybe;
+            f.cmd->copy_buffer(*dst, *during, 64);
+            CHECK(device->destroy(*during));
+            f.cmd->texture_barrier(f.backbuffer, ge::rhi::TextureState::Undefined, ge::rhi::TextureState::Present);
+        }
         REQUIRE(device->end_frame().has_value());
     }
     for (int i = 0; i < 3; ++i) {
