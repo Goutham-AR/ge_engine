@@ -82,6 +82,7 @@ namespace ge::rhi::vulkan {
         Result<void> create_allocator();
         Result<void> create_bindless_layout();
         Result<void> create_immediate_context();
+        void release_live_resources();
 
         // Raw VMA buffer for internal use (staging); not registered in the handle pool.
         Result<VulkanBuffer> allocate_buffer(u64 size, VkBufferUsageFlags usage, MemoryUsage memory);
@@ -121,6 +122,7 @@ namespace ge::rhi::vulkan {
         VkCommandPool immediate_pool_ = VK_NULL_HANDLE;
         VkCommandBuffer immediate_cmd_ = VK_NULL_HANDLE;
         VkFence immediate_fence_ = VK_NULL_HANDLE;
+        bool in_immediate_ = false;
 
         DeferredDeletionQueue deletion_queue_;
         u64 frame_index_ = 0;

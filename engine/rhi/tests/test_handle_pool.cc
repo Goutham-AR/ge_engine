@@ -51,3 +51,16 @@ TEST_CASE("const lookup sees live values and rejects stale handles") {
     pool.remove(a);
     CHECK(view.get(a) == nullptr);
 }
+
+TEST_CASE("drain visits every live value and empties the pool") {
+    TestPool pool;
+    auto a = pool.insert(1);
+    auto b = pool.insert(2);
+    pool.insert(3);
+    pool.remove(b);
+    int sum = 0;
+    pool.drain([&](int&& value) { sum += value; });
+    CHECK(sum == 4);
+    CHECK(pool.size() == 0);
+    CHECK(pool.get(a) == nullptr);
+}

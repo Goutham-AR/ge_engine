@@ -5,11 +5,19 @@
 #include <cstring>
 #include <vector>
 
+#include "../src/vk_device.hh"
 #include "gengine/rhi/command_list.hh"
 #include "gengine/rhi_vulkan/vulkan_device.hh"
 
 // GPU tests (label "gpu"): need MoltenVK and the validation layer.
+// Every test scopes its device and checks the process-wide counter afterwards, so errors raised during destruction
+// (leaked or half-destroyed objects) fail the test too.
 namespace {
+    struct ValidationGuard {
+        ge::u32 before = ge::rhi::vulkan::process_validation_error_count();
+        ~ValidationGuard() { CHECK(ge::rhi::vulkan::process_validation_error_count() == before); }
+    };
+
     std::unique_ptr<ge::rhi::Device> make_device() {
         auto device = ge::rhi::vulkan::create_device({.enable_validation = true});
         REQUIRE_MESSAGE(device.has_value(), (device ? "" : device.error().message));
@@ -18,6 +26,7 @@ namespace {
 }  // namespace
 
 TEST_CASE("buffer upload round-trips through a readback buffer") {
+    const ValidationGuard guard;
     auto device = make_device();
     std::array<std::byte, 256> data{};
     for (std::size_t i = 0; i < data.size(); ++i) {
@@ -51,6 +60,7 @@ TEST_CASE("buffer upload round-trips through a readback buffer") {
 }
 
 TEST_CASE("texture with initial data is created and gets a bindless index") {
+    const ValidationGuard guard;
     auto device = make_device();
     std::vector<std::byte> pixels(std::size_t{4} * 4 * 4, std::byte{0x7f});
     auto texture = device->create_texture({.width = 4, .height = 4, .debug_name = "test texture"}, pixels);
@@ -73,6 +83,7 @@ TEST_CASE("texture with initial data is created and gets a bindless index") {
 }
 
 TEST_CASE("stale handle is rejected") {
+    const ValidationGuard guard;
     auto device = make_device();
     auto buffer = device->create_buffer({.size = 16, .usage = ge::rhi::BufferUsage::Storage});
     REQUIRE(buffer.has_value());
@@ -88,6 +99,7 @@ TEST_CASE("stale handle is rejected") {
 }
 
 TEST_CASE("upload past the end of a buffer is rejected") {
+    const ValidationGuard guard;
     auto device = make_device();
     auto buffer = device->create_buffer({.size = 16});
     REQUIRE(buffer.has_value());
@@ -98,4 +110,49 @@ TEST_CASE("upload past the end of a buffer is rejected") {
     CHECK(device->destroy(*buffer));
     device->wait_idle();
     CHECK(device->validation_error_count() == 0);
+}
+
+TEST_CASE("bindless slot is recycled only after the deferred destroy runs") {
+    const ValidationGuard guard;
+    auto device = make_device();
+    auto first = device->create_buffer({.size = 16});
+    REQUIRE(first.has_value());
+    const ge::u32 index = device->bindless_index(*first);
+    REQUIRE(device->destroy(*first));
+
+    auto second = device->create_buffer({.size = 16});  // the GPU may still use `index`: it must not be reused yet
+    REQUIRE(second.has_value());
+    CHECK(device->bindless_index(*second) != index);
+
+    device->wait_idle();  // runs the deferred destroy, which frees the slot
+    auto third = device->create_buffer({.size = 16});
+    REQUIRE(third.has_value());
+    CHECK(device->bindless_index(*third) == index);
+    CHECK(device->destroy(*second));
+    CHECK(device->destroy(*third));
+}
+
+TEST_CASE("depth texture transitions to DepthAttachment without validation errors") {
+    const ValidationGuard guard;
+    auto device = make_device();
+    auto depth = device->create_texture(
+        {.width = 8, .height = 8, .format = ge::rhi::Format::D32Float, .usage = ge::rhi::TextureUsage::DepthAttachment},
+        {});
+    REQUIRE(depth.has_value());
+    REQUIRE(device
+                ->submit_immediate([&](ge::rhi::CommandList& cmd) {
+                    cmd.texture_barrier(*depth, ge::rhi::TextureState::Undefined,
+                                        ge::rhi::TextureState::DepthAttachment);
+                })
+                .has_value());
+    CHECK(device->destroy(*depth));
+}
+
+TEST_CASE("resources left alive are released when the device is destroyed") {
+    const ValidationGuard guard;
+    auto device = make_device();
+    // Deliberately never destroyed: the device must clean up (with a warning) instead of aborting in VMA.
+    REQUIRE(device->create_buffer({.size = 32}).has_value());
+    REQUIRE(device->create_texture({.width = 2, .height = 2}, {}).has_value());
+    REQUIRE(device->create_sampler({}).has_value());
 }

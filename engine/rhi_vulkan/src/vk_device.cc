@@ -10,6 +10,7 @@
 #include <string_view>
 #include <vector>
 
+#include "gengine/core/assert.hh"
 #include "gengine/core/log.hh"
 #include "gengine/rhi_vulkan/requirements.hh"
 #include "gengine/rhi_vulkan/vulkan_device.hh"
@@ -105,9 +106,11 @@ namespace ge::rhi::vulkan {
         return device;
     }
 
-    VulkanDevice::~VulkanDevice() {
+    // Only allocation failure (logging, free-list growth) can throw here; terminating on OOM at shutdown is fine.
+    VulkanDevice::~VulkanDevice() {  // NOLINT(bugprone-exception-escape)
         if (device_ != VK_NULL_HANDLE) {
             vkDeviceWaitIdle(device_);
+            release_live_resources();
             deletion_queue_.flush();
             vkDestroyFence(device_, immediate_fence_, nullptr);
             vkDestroyCommandPool(device_, immediate_pool_, nullptr);
@@ -434,6 +437,26 @@ namespace ge::rhi::vulkan {
         return {};
     }
 
+    // Resources the caller never destroyed: report and destroy them (the GPU is idle) so VMA's leak assert never
+    // fires and nothing reaches vkDestroyDevice alive.
+    void VulkanDevice::release_live_resources() {
+        if (const u32 live = buffers_.size() + textures_.size() + samplers_.size(); live > 0) {
+            try {  // runs from the destructor: a failed log (bad_alloc while formatting) must not escape it
+                Log::warn("Vulkan device destroyed with {} live resources ({} buffers, {} textures, {} samplers)", live,
+                          buffers_.size(), textures_.size(), samplers_.size());
+            } catch (...) {  // NOLINT(bugprone-empty-catch): nothing useful to do if logging itself fails
+            }
+        }
+        buffers_.drain([&](VulkanBuffer&& b) { vmaDestroyBuffer(allocator_, b.buffer, b.allocation); });
+        textures_.drain([&](VulkanTexture&& t) {
+            vkDestroyImageView(device_, t.view, nullptr);
+            if (t.allocation != VK_NULL_HANDLE) {
+                vmaDestroyImage(allocator_, t.image, t.allocation);
+            }
+        });
+        samplers_.drain([&](VulkanSampler&& s) { vkDestroySampler(device_, s.sampler, nullptr); });
+    }
+
     Result<void> VulkanDevice::create_immediate_context() {
         const VkCommandPoolCreateInfo pool_info{.sType = VK_STRUCTURE_TYPE_COMMAND_POOL_CREATE_INFO,
                                                 .flags = VK_COMMAND_POOL_CREATE_TRANSIENT_BIT,
@@ -459,6 +482,8 @@ namespace ge::rhi::vulkan {
 
     // Records, submits and waits. Blocking by design: uploads and tests, never per-frame work.
     Result<void> VulkanDevice::submit_immediate(const std::function<void(CommandList&)>& record) {
+        // One shared command buffer: a nested call (e.g. upload_buffer inside `record`) would reset it mid-recording.
+        GE_ASSERT(!in_immediate_, "submit_immediate: nested call (no Device resource calls inside `record`)");
         if (const VkResult result = vkResetCommandPool(device_, immediate_pool_, 0); result != VK_SUCCESS) {
             return vk_error("vkResetCommandPool", result);
         }
@@ -471,7 +496,20 @@ namespace ge::rhi::vulkan {
         vkCmdBindDescriptorSets(immediate_cmd_, VK_PIPELINE_BIND_POINT_GRAPHICS, pipeline_layout_, 0, 1, &bindless_set_,
                                 0, nullptr);
         VulkanCommandList list(*this, immediate_cmd_);
+        in_immediate_ = true;
         record(list);
+        in_immediate_ = false;
+        // A fence makes device writes available but not host-visible: this barrier lets the caller read mapped
+        // memory (readbacks) and later submissions see everything written here.
+        const VkMemoryBarrier2 visibility{
+            .sType = VK_STRUCTURE_TYPE_MEMORY_BARRIER_2,
+            .srcStageMask = VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT,
+            .srcAccessMask = VK_ACCESS_2_MEMORY_WRITE_BIT,
+            .dstStageMask = VK_PIPELINE_STAGE_2_HOST_BIT | VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT,
+            .dstAccessMask = VK_ACCESS_2_HOST_READ_BIT | VK_ACCESS_2_MEMORY_READ_BIT | VK_ACCESS_2_MEMORY_WRITE_BIT};
+        const VkDependencyInfo dependency{
+            .sType = VK_STRUCTURE_TYPE_DEPENDENCY_INFO, .memoryBarrierCount = 1, .pMemoryBarriers = &visibility};
+        vkCmdPipelineBarrier2(immediate_cmd_, &dependency);
         if (const VkResult result = vkEndCommandBuffer(immediate_cmd_); result != VK_SUCCESS) {
             return vk_error("vkEndCommandBuffer", result);
         }

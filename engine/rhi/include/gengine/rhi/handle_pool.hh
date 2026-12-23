@@ -29,6 +29,19 @@ namespace ge::rhi {
             return HandleType{.index = static_cast<u32>(slots_.size() - 1), .generation = 1};
         }
 
+        // Removes every live value, passing each to fn as an rvalue (used to release leftovers at shutdown).
+        template <typename Fn>
+        void drain(Fn&& fn) {
+            for (u32 index = 0; index < static_cast<u32>(slots_.size()); ++index) {
+                if (slots_[index].value.has_value()) {
+                    auto value = remove(HandleType{.index = index, .generation = slots_[index].generation});
+                    if (value.has_value()) {
+                        fn(*std::move(value));
+                    }
+                }
+            }
+        }
+
         [[nodiscard]] T* get(HandleType handle) {
             Slot* slot = find(handle);
             return (slot != nullptr && slot->value.has_value()) ? &slot->value.value() : nullptr;
