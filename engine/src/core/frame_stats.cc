@@ -19,4 +19,4 @@ namespace ge {
         frames_ = 0;
         return true;
     }
-}
+}  // namespace ge

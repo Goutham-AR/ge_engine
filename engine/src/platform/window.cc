@@ -34,7 +34,7 @@ namespace ge {
         void glfw_error_callback(int code, const char* description) {
             Log::error("GLFW error {}: {}", code, description);
         }
-    }
+    }  // namespace
 
     Window::Window(const WindowConfig& config) {
         if (g_window_count == 0) {
@@ -120,4 +120,4 @@ namespace ge {
     }
 
     ProcLoader Window::gl_proc_loader() { return glfwGetProcAddress; }
-}
+}  // namespace ge

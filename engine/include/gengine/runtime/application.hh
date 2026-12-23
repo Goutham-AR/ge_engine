@@ -38,4 +38,4 @@ namespace ge {
         Window window_;
         FixedStepper stepper_;
     };
-}
+}  // namespace ge

@@ -57,7 +57,7 @@ namespace {
         ge::FrameStats stats_;
         long fixed_ticks_ = 0;
     };
-}
+}  // namespace
 
 int main() {
     try {

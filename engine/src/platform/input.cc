@@ -22,6 +22,10 @@ namespace ge {
     bool InputState::was_released(Key key) const { return keys_.was_released(static_cast<int>(key)); }
 
     bool InputState::is_down(MouseButton button) const { return mouse_buttons_.is_down(static_cast<int>(button)); }
-    bool InputState::was_pressed(MouseButton button) const { return mouse_buttons_.was_pressed(static_cast<int>(button)); }
-    bool InputState::was_released(MouseButton button) const { return mouse_buttons_.was_released(static_cast<int>(button)); }
-}
+    bool InputState::was_pressed(MouseButton button) const {
+        return mouse_buttons_.was_pressed(static_cast<int>(button));
+    }
+    bool InputState::was_released(MouseButton button) const {
+        return mouse_buttons_.was_released(static_cast<int>(button));
+    }
+}  // namespace ge

@@ -5,7 +5,5 @@
 #endif
 
 namespace ge {
-    std::string_view engine_version() noexcept {
-        return GE_VERSION;
-    }
-}
+    std::string_view engine_version() noexcept { return GE_VERSION; }
+}  // namespace ge

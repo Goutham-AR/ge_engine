@@ -10,9 +10,7 @@ namespace ge {
 
         void restart() noexcept { start_ = Clock::now(); }
 
-        double elapsed_seconds() const noexcept {
-            return std::chrono::duration<double>(Clock::now() - start_).count();
-        }
+        double elapsed_seconds() const noexcept { return std::chrono::duration<double>(Clock::now() - start_).count(); }
 
         // Seconds since construction / the previous lap(); restarts the timer.
         // Calling this once per frame yields the frame's delta time.
@@ -27,4 +25,4 @@ namespace ge {
         using Clock = std::chrono::steady_clock;
         Clock::time_point start_;
     };
-}
+}  // namespace ge

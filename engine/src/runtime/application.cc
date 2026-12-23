@@ -6,8 +6,7 @@
 #include "gengine/renderer/opengl/gl_api.hh"
 
 namespace ge {
-    Application::Application(const ApplicationConfig& config)
-        : window_(config.window), stepper_(config.fixed_step) {
+    Application::Application(const ApplicationConfig& config) : window_(config.window), stepper_(config.fixed_step) {
         if (!gl::init(Window::gl_proc_loader())) {
             throw std::runtime_error("Failed to initialise OpenGL");
         }
@@ -44,4 +43,4 @@ namespace ge {
     }
 
     void Application::quit() { window_.request_close(); }
-}
+}  // namespace ge

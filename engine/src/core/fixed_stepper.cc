@@ -16,4 +16,4 @@ namespace ge {
         }
         return steps;
     }
-}
+}  // namespace ge

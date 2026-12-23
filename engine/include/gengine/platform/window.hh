@@ -65,4 +65,4 @@ namespace ge {
         InputState input_;
         ResizeCallback resize_callback_;
     };
-}
+}  // namespace ge

@@ -13,10 +13,14 @@ namespace ge {
 
         const char* level_name(LogLevel level) {
             switch (level) {
-                case LogLevel::Trace: return "TRACE";
-                case LogLevel::Info: return "INFO ";
-                case LogLevel::Warn: return "WARN ";
-                case LogLevel::Error: return "ERROR";
+                case LogLevel::Trace:
+                    return "TRACE";
+                case LogLevel::Info:
+                    return "INFO ";
+                case LogLevel::Warn:
+                    return "WARN ";
+                case LogLevel::Error:
+                    return "ERROR";
             }
             return "?????";
         }
@@ -25,15 +29,11 @@ namespace ge {
             std::FILE* out = (level >= LogLevel::Warn) ? stderr : stdout;
             std::fprintf(out, "[%s] %.*s\n", level_name(level), static_cast<int>(message.size()), message.data());
         }
-    }
+    }  // namespace
 
-    void Log::set_sink(LogSink sink) {
-        sink_storage() = std::move(sink);
-    }
+    void Log::set_sink(LogSink sink) { sink_storage() = std::move(sink); }
 
-    void Log::reset_sink() {
-        sink_storage() = nullptr;
-    }
+    void Log::reset_sink() { sink_storage() = nullptr; }
 
     void Log::write(LogLevel level, std::string_view message) {
         if (const auto& sink = sink_storage()) {
@@ -42,4 +42,4 @@ namespace ge {
             default_sink(level, message);
         }
     }
-}
+}  // namespace ge

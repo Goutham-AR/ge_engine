@@ -54,7 +54,7 @@ namespace ge {
             bool was_pressed(int index) const { return in_range(index) && pressed[static_cast<std::size_t>(index)]; }
             bool was_released(int index) const { return in_range(index) && released[static_cast<std::size_t>(index)]; }
         };
-    }
+    }  // namespace detail
 
     // Snapshot of input for the current frame. The platform layer feeds it; gameplay code reads it.
     class InputState {
@@ -86,4 +86,4 @@ namespace ge {
         double mouse_x_ = 0.0;
         double mouse_y_ = 0.0;
     };
-}
+}  // namespace ge

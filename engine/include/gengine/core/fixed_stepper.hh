@@ -19,4 +19,4 @@ namespace ge {
         double max_frame_;
         double accumulator_ = 0.0;
     };
-}
+}  // namespace ge

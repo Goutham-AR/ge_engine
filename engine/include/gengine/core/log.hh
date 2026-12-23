@@ -39,4 +39,4 @@ namespace ge {
             write(LogLevel::Error, std::format(fmt, std::forward<Args>(args)...));
         }
     };
-}
+}  // namespace ge

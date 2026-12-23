@@ -19,4 +19,4 @@ namespace ge {
         double fps_ = 0.0;
         double frame_ms_ = 0.0;
     };
-}
+}  // namespace ge

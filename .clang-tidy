@@ -1,0 +1,2 @@
+Checks: "-*,bugprone-*,performance-*,modernize-*,-modernize-use-trailing-return-type,-bugprone-easily-swappable-parameters"
+HeaderFilterRegex: "engine/.*"

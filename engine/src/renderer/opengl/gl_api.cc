@@ -12,8 +12,7 @@ namespace ge::gl {
             return false;
         }
 
-        Log::info("OpenGL {} | {} | {}",
-                  reinterpret_cast<const char*>(glGetString(GL_VERSION)),
+        Log::info("OpenGL {} | {} | {}", reinterpret_cast<const char*>(glGetString(GL_VERSION)),
                   reinterpret_cast<const char*>(glGetString(GL_RENDERER)),
                   reinterpret_cast<const char*>(glGetString(GL_VENDOR)));
         return true;
@@ -25,4 +24,4 @@ namespace ge::gl {
         glClearColor(color.r, color.g, color.b, color.a);
         glClear(GL_COLOR_BUFFER_BIT);
     }
-}
+}  // namespace ge::gl
