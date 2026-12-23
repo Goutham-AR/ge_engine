@@ -3,7 +3,9 @@
 #  - bugprone-easily-swappable-parameters: too noisy for math/vector constructors.
 #  - modernize-use-designated-initializers: math types are deliberate positional aggregates (Vec3{x, y, z}).
 #  - modernize-use-std-print: keep toolchain floor at Xcode 16 libc++ (no <print>).
-Checks: "-*,bugprone-*,performance-*,modernize-*,-modernize-use-trailing-return-type,-bugprone-easily-swappable-parameters,-modernize-use-designated-initializers,-modernize-use-std-print"
+#  - bugprone-invalid-enum-default-initialization: Vulkan C structs are designed to be zero-initialised
+#    ({.sType = ...}); the check flags every such struct.
+Checks: "-*,bugprone-*,performance-*,modernize-*,-modernize-use-trailing-return-type,-bugprone-easily-swappable-parameters,-modernize-use-designated-initializers,-modernize-use-std-print,-bugprone-invalid-enum-default-initialization"
 # Matched against full paths. The leading slash matters: "engine/" alone would also match
 # ".../g_engine/external/...", pulling third-party headers (GLFW) into tidy.
 HeaderFilterRegex: "/engine/"

@@ -28,3 +28,20 @@ if(_tracy_inc)
 endif()
 # Tracy's own sources use sprintf (deprecated on macOS); silence that for the third-party target only.
 target_compile_options(TracyClient PRIVATE -Wno-deprecated-declarations)
+
+# --- Vulkan: headers, volk (meta-loader, so we never link libvulkan directly) and VMA.
+add_subdirectory(Vulkan-Headers)  # defines Vulkan::Headers
+
+add_library(ge_volk STATIC ${CMAKE_CURRENT_SOURCE_DIR}/volk/volk.c)
+target_include_directories(ge_volk SYSTEM PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/volk)
+target_link_libraries(ge_volk PUBLIC Vulkan::Headers)
+target_compile_definitions(ge_volk PUBLIC VK_NO_PROTOTYPES)
+if(APPLE)
+    target_compile_definitions(ge_volk PUBLIC VK_USE_PLATFORM_METAL_EXT)
+endif()
+add_library(volk::volk ALIAS ge_volk)
+
+add_library(ge_vma INTERFACE)
+target_include_directories(ge_vma SYSTEM INTERFACE ${CMAKE_CURRENT_SOURCE_DIR}/VulkanMemoryAllocator/include)
+target_link_libraries(ge_vma INTERFACE Vulkan::Headers)
+add_library(GPUOpen::VulkanMemoryAllocator ALIAS ge_vma)
