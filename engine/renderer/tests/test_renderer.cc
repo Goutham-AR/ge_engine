@@ -173,3 +173,25 @@ TEST_CASE("re-uploading a mesh replaces it") {
     world.objects.push_back(RenderObject{.world = Mat4::identity(), .mesh = kQuad});
     CHECK(f.draw(world).drawn == 1);
 }
+
+TEST_CASE("a translated object is drawn off-centre") {
+    // Pins the column-major world matrix load in the shader: identity would hide a transpose bug.
+    Fixture f;
+    REQUIRE(f.renderer->upload_mesh(kQuad, quad()).has_value());
+    RenderWorld world = camera_world();
+    world.objects.push_back(
+        RenderObject{.world = translation({0.6f, 0, 0}), .mesh = kQuad, .base_color = {0, 1, 0, 1}});
+    f.draw(world);
+    CHECK(f.pixel(kSize / 2 - 8, kSize / 2)[2] == std::byte{255});        // left of centre: clear colour
+    CHECK(static_cast<u32>(f.pixel(kSize / 2 + 16, kSize / 2)[1]) > 10);  // right: the quad
+}
+
+TEST_CASE("a mesh with an out-of-range index is rejected") {
+    Fixture f;
+    assets::MeshData bad = quad();
+    bad.indices[5] = 4;
+    const auto result = f.renderer->upload_mesh(kQuad, bad);
+    REQUIRE_FALSE(result.has_value());
+    CHECK(result.error().code == ErrorCode::InvalidArgument);
+    CHECK_FALSE(f.renderer->has_mesh(kQuad));
+}

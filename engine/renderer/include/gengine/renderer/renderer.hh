@@ -4,6 +4,7 @@
 #include <filesystem>
 #include <memory>
 #include <unordered_map>
+#include <vector>
 
 #include "gengine/assets/formats.hh"
 #include "gengine/core/error.hh"
@@ -31,8 +32,20 @@ namespace ge::renderer {
         [[nodiscard]] bool has_mesh(const Guid& guid) const { return meshes_.contains(guid); }
         [[nodiscard]] bool has_texture(const Guid& guid) const { return textures_.contains(guid); }
 
-        // Records the frame into cmd. See RenderTarget for the state contract.
+        // Records the frame into cmd. See RenderTarget for the state contract. Call at most once per frame, between
+        // Device::begin_frame and end_frame (or inside submit_immediate when no frame is in flight): the per-object
+        // data lives in a buffer per frame in flight, reused two frames later.
         RenderStats render(rhi::CommandList& cmd, const RenderTarget& target, const RenderWorld& world);
+
+        // Matches load_object() in mesh.slang, which reads these bytes at fixed offsets (96 bytes).
+        struct GpuObject {
+            Mat4 world;
+            Vec4 base_color;
+            u32 vertex_buffer = 0;
+            u32 texture = 0;
+            u32 pad0 = 0;
+            u32 pad1 = 0;
+        };
 
     private:
         struct GpuMesh {
@@ -50,5 +63,7 @@ namespace ge::renderer {
         std::array<rhi::BufferHandle, 2> object_buffers_{};  // alternated by frame_index() % 2
         std::unordered_map<Guid, GpuMesh> meshes_;
         std::unordered_map<Guid, rhi::TextureHandle> textures_;
+        std::vector<GpuObject> packed_;      // per-frame scratch, reused to avoid allocation
+        std::vector<const GpuMesh*> draws_;  // parallel to packed_
     };
 }  // namespace ge::renderer

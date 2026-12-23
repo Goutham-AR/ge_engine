@@ -7,17 +7,6 @@
 
 namespace ge::renderer {
     namespace {
-        // Matches Object in mesh.slang (std430).
-        struct GpuObject {
-            Mat4 world;
-            Vec4 base_color;
-            u32 vertex_buffer = 0;
-            u32 texture = 0;
-            u32 pad0 = 0;
-            u32 pad1 = 0;
-        };
-        static_assert(sizeof(GpuObject) == 96);
-
         // Matches PushConstants in mesh.slang.
         struct PushConstants {
             Mat4 view_projection;
@@ -34,6 +23,8 @@ namespace ge::renderer {
             return std::as_bytes(std::span{values});
         }
     }  // namespace
+
+    static_assert(sizeof(Renderer::GpuObject) == 96);
 
     Renderer::Renderer(rhi::Device& device) : device_(device) {}
 
@@ -73,7 +64,7 @@ namespace ge::renderer {
         r->white_ = *texture;
 
         for (auto& buffer : r->object_buffers_) {
-            auto created = device.create_buffer({.size = u64{kMaxRenderObjects} * sizeof(GpuObject),
+            auto created = device.create_buffer({.size = u64{kMaxRenderObjects} * sizeof(Renderer::GpuObject),
                                                  .usage = rhi::BufferUsage::Storage,
                                                  .memory = rhi::MemoryUsage::CpuToGpu,
                                                  .debug_name = "renderer objects"});
@@ -112,6 +103,14 @@ namespace ge::renderer {
     Result<void> Renderer::upload_mesh(const Guid& guid, const assets::MeshData& mesh) {
         if (mesh.vertices.empty() || mesh.indices.empty()) {
             return make_error(ErrorCode::InvalidArgument, "mesh {} is empty", to_string(guid));
+        }
+        // The shader pulls vertices by index without robust buffer access: an out-of-range index reads past the
+        // buffer, so reject it here.
+        for (const u32 index : mesh.indices) {
+            if (index >= mesh.vertices.size()) {
+                return make_error(ErrorCode::InvalidArgument, "mesh {}: index {} out of range for {} vertices",
+                                  to_string(guid), index, mesh.vertices.size());
+            }
         }
         const std::string name = to_string(guid);
         auto vertices = device_.create_buffer({.size = mesh.vertices.size() * sizeof(assets::MeshVertex),
@@ -170,31 +169,28 @@ namespace ge::renderer {
         GE_PROFILE_ZONE("renderer::render");
         RenderStats stats;
         const rhi::BufferHandle objects = object_buffers_[device_.frame_index() % object_buffers_.size()];
-        auto mapped = device_.mapped(objects);
-        GE_ASSERT(mapped.has_value(), "renderer: object buffer is not mapped");
 
-        // Pass 1: pack drawable objects into the object buffer.
-        struct Draw {
-            const GpuMesh* mesh;
-            u32 slot;
-        };
-        std::vector<Draw> draws;
-        draws.reserve(std::min<std::size_t>(world.objects.size(), kMaxRenderObjects));
+        // Pass 1: pack drawable objects.
+        packed_.clear();
+        draws_.clear();
         for (const RenderObject& object : world.objects) {
             const auto mesh = meshes_.find(object.mesh);
-            if (mesh == meshes_.end() || draws.size() == kMaxRenderObjects) {
+            if (mesh == meshes_.end() || draws_.size() == kMaxRenderObjects) {
                 ++stats.skipped;
                 continue;
             }
             const auto texture = textures_.find(object.texture);
-            const GpuObject gpu{
+            packed_.push_back(Renderer::GpuObject{
                 .world = object.world,
                 .base_color = object.base_color,
                 .vertex_buffer = device_.bindless_index(mesh->second.vertices),
-                .texture = device_.bindless_index(texture != textures_.end() ? texture->second : white_)};
-            const auto slot = static_cast<u32>(draws.size());
-            std::memcpy(mapped->data() + static_cast<std::size_t>(slot) * sizeof(GpuObject), &gpu, sizeof(gpu));
-            draws.push_back(Draw{.mesh = &mesh->second, .slot = slot});
+                .texture = device_.bindless_index(texture != textures_.end() ? texture->second : white_)});
+            draws_.push_back(&mesh->second);
+        }
+        // upload_buffer on a mapped buffer is memcpy + flush: the memory may not be host-coherent.
+        if (!packed_.empty()) {
+            auto uploaded = device_.upload_buffer(objects, std::as_bytes(std::span{packed_}));
+            GE_ASSERT(uploaded.has_value(), "renderer: object upload failed");
         }
 
         // Pass 2: record.
@@ -209,14 +205,14 @@ namespace ge::renderer {
                            .to_light = Vec4{light.x, light.y, light.z, 0.0f},
                            .objects = device_.bindless_index(objects),
                            .sampler = device_.bindless_index(sampler_)};
-        for (const Draw& draw : draws) {
-            push.object_index = draw.slot;
+        for (u32 slot = 0; slot < draws_.size(); ++slot) {
+            push.object_index = slot;
             cmd.push_constants(std::as_bytes(std::span{&push, 1}));
-            cmd.bind_index_buffer(draw.mesh->indices, rhi::IndexType::U32);
-            cmd.draw_indexed(draw.mesh->index_count);
+            cmd.bind_index_buffer(draws_[slot]->indices, rhi::IndexType::U32);
+            cmd.draw_indexed(draws_[slot]->index_count);
         }
         cmd.end_rendering();
-        stats.drawn = static_cast<u32>(draws.size());
+        stats.drawn = static_cast<u32>(draws_.size());
         return stats;
     }
 }  // namespace ge::renderer
