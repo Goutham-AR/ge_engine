@@ -7,26 +7,42 @@
 
 // GPU tests: need a Vulkan driver (MoltenVK) and the validation layer. Labelled "gpu"; CI skips them.
 
-TEST_CASE("headless device creates with zero validation errors") {
-    auto device = ge::rhi::vulkan::create_device({.enable_validation = true});
-    REQUIRE_MESSAGE(device.has_value(), (device ? "" : device.error().message));
-    (*device)->wait_idle();
-    CHECK((*device)->validation_error_count() == 0);
+TEST_CASE("headless device creates and destroys with zero validation errors") {
+    const ge::u32 before = ge::rhi::vulkan::process_validation_error_count();
+    {
+        auto device = ge::rhi::vulkan::create_device({.enable_validation = true});
+        REQUIRE_MESSAGE(device.has_value(), (device ? "" : device.error().message));
+        (*device)->wait_idle();
+        CHECK((*device)->validation_error_count() == 0);
+    }
+    // Destruction-time errors (leaked objects) are only observable after the device is gone.
+    CHECK(ge::rhi::vulkan::process_validation_error_count() == before);
 }
 
 TEST_CASE("validation errors are counted") {
-    // Proves the gate works: a deliberately invalid call must raise the counter, or "0 errors" means nothing.
+    // Proves the callback -> counter wiring without passing an invalid call down to the driver.
     auto device = ge::rhi::vulkan::create_device({.enable_validation = true});
     REQUIRE(device.has_value());
     auto* vk = static_cast<ge::rhi::vulkan::VulkanDevice*>(device->get());
+    const VkDebugUtilsMessengerCallbackDataEXT data{.sType = VK_STRUCTURE_TYPE_DEBUG_UTILS_MESSENGER_CALLBACK_DATA_EXT,
+                                                    .pMessage = "g_engine test: injected error"};
+    vkSubmitDebugUtilsMessageEXT(vk->vk_instance(), VK_DEBUG_UTILS_MESSAGE_SEVERITY_ERROR_BIT_EXT,
+                                 VK_DEBUG_UTILS_MESSAGE_TYPE_VALIDATION_BIT_EXT, &data);
+    CHECK(vk->validation_error_count() == 1);
+}
 
-    const VkBufferCreateInfo invalid{.sType = VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO,
-                                     .size = 0,  // VUID-VkBufferCreateInfo-size-00912: size must be > 0
-                                     .usage = VK_BUFFER_USAGE_STORAGE_BUFFER_BIT};
-    VkBuffer buffer = VK_NULL_HANDLE;
-    vkCreateBuffer(vk->vk_device(), &invalid, nullptr, &buffer);
-    if (buffer != VK_NULL_HANDLE) {
-        vkDestroyBuffer(vk->vk_device(), buffer, nullptr);
+TEST_CASE("a leaked object is reported when the device is destroyed") {
+    // Proves the validation layer is really active and destruction-time errors reach the process counter.
+    // The buffer is valid; only its destruction is skipped on purpose.
+    const ge::u32 before = ge::rhi::vulkan::process_validation_error_count();
+    {
+        auto device = ge::rhi::vulkan::create_device({.enable_validation = true});
+        REQUIRE(device.has_value());
+        auto* vk = static_cast<ge::rhi::vulkan::VulkanDevice*>(device->get());
+        const VkBufferCreateInfo info{
+            .sType = VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO, .size = 256, .usage = VK_BUFFER_USAGE_STORAGE_BUFFER_BIT};
+        VkBuffer leaked = VK_NULL_HANDLE;
+        REQUIRE(vkCreateBuffer(vk->vk_device(), &info, nullptr, &leaked) == VK_SUCCESS);
     }
-    CHECK(vk->validation_error_count() >= 1);
+    CHECK(ge::rhi::vulkan::process_validation_error_count() > before);
 }

@@ -50,3 +50,7 @@ add_library(ge_vma INTERFACE)
 target_include_directories(ge_vma SYSTEM INTERFACE ${CMAKE_CURRENT_SOURCE_DIR}/VulkanMemoryAllocator/include)
 target_link_libraries(ge_vma INTERFACE Vulkan::Headers)
 add_library(GPUOpen::VulkanMemoryAllocator ALIAS ge_vma)
+# VMA config must be identical in every TU that includes vk_mem_alloc.h, so it lives on the INTERFACE target.
+# Entry points come from volk's loaded pointers (VK_NO_PROTOTYPES): never linked statically.
+target_compile_definitions(ge_vma INTERFACE VMA_STATIC_VULKAN_FUNCTIONS=0 VMA_DYNAMIC_VULKAN_FUNCTIONS=1
+                                            VMA_VULKAN_VERSION=1003000)

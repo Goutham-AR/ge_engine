@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <array>
+#include <atomic>
 #include <cstring>
 #include <string>
 #include <string_view>
@@ -59,10 +60,14 @@ namespace ge::rhi::vulkan {
             return out;
         }
 
+        std::atomic<u32> g_process_validation_errors{0};
+
         std::unexpected<Error> not_yet(std::string_view what) {
             return make_error(ErrorCode::Unsupported, "{} is not implemented yet (M3 in progress)", what);
         }
     }  // namespace
+
+    u32 process_validation_error_count() { return g_process_validation_errors.load(); }
 
     Result<std::unique_ptr<Device>> create_device(const DeviceDesc& desc) {
         auto device = VulkanDevice::create(desc);
@@ -123,6 +128,7 @@ namespace ge::rhi::vulkan {
         const char* message = data != nullptr && data->pMessage != nullptr ? data->pMessage : "(no message)";
         if ((severity & VK_DEBUG_UTILS_MESSAGE_SEVERITY_ERROR_BIT_EXT) != 0) {
             self->validation_errors_.fetch_add(1);
+            g_process_validation_errors.fetch_add(1);
             Log::error("[vulkan] {}", message);
         } else if ((severity & VK_DEBUG_UTILS_MESSAGE_SEVERITY_WARNING_BIT_EXT) != 0) {
             Log::warn("[vulkan] {}", message);

@@ -22,6 +22,10 @@ namespace ge::rhi::vulkan {
     inline constexpr u32 kBindingSamplers = 1;
     inline constexpr u32 kBindingBuffers = 2;
 
+    // Validation errors raised by every VulkanDevice in this process, including during destruction (leaked
+    // objects are only reported by vkDestroyDevice). Tests compare it before and after a device's lifetime.
+    [[nodiscard]] u32 process_validation_error_count();
+
     class VulkanDevice final : public Device {
     public:
         static Result<std::unique_ptr<VulkanDevice>> create(const DeviceDesc& desc);
@@ -56,6 +60,7 @@ namespace ge::rhi::vulkan {
         [[nodiscard]] u32 validation_error_count() const override { return validation_errors_.load(); }
         [[nodiscard]] u64 frame_index() const override { return frame_index_; }
 
+        [[nodiscard]] VkInstance vk_instance() const { return instance_; }
         [[nodiscard]] VkDevice vk_device() const { return device_; }
         [[nodiscard]] VkPhysicalDevice vk_physical_device() const { return physical_device_; }
         [[nodiscard]] VkPipelineLayout pipeline_layout() const { return pipeline_layout_; }
