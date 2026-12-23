@@ -7,7 +7,7 @@
 
 #include "gengine/core/error.hh"
 #include "gengine/core/types.hh"
-#include "gengine/platform/window.hh"
+#include "gengine/platform/native_surface.hh"
 #include "gengine/rhi/command_list.hh"
 #include "gengine/rhi/types.hh"
 

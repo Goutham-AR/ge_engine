@@ -47,7 +47,10 @@ namespace ge::rhi {
             }
             std::optional<T> out = std::move(slot->value);
             slot->value.reset();
-            ++slot->generation;
+            // Generation 0 means "invalid handle", so the counter skips it on wrap-around.
+            if (++slot->generation == 0) {
+                slot->generation = 1;
+            }
             free_.push_back(handle.index);
             --live_;
             return out;

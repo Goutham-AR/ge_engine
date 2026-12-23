@@ -8,6 +8,7 @@
 #include "gengine/core/error.hh"
 #include "gengine/core/types.hh"
 #include "gengine/platform/input.hh"
+#include "gengine/platform/native_surface.hh"
 
 // Forward declaration: the GLFW header is only included inside engine/platform/src/.
 struct GLFWwindow;
@@ -18,11 +19,6 @@ namespace ge {
         i32 width = 1280;
         i32 height = 720;
         bool vsync = true;  // Unused until the Vulkan swapchain lands in M3.
-    };
-
-    // Opaque OS surface handle a graphics backend can build its swapchain on. On macOS this is a CAMetalLayer*.
-    struct NativeSurface {
-        void* metal_layer = nullptr;
     };
 
     struct FramebufferSize {

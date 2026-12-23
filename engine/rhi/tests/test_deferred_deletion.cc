@@ -47,3 +47,34 @@ TEST_CASE("flush runs everything") {
     CHECK(runs == 2);
     CHECK(queue.size() == 0);
 }
+
+TEST_CASE("an entry pushed by a callback during collect is kept, not lost") {
+    ge::rhi::DeferredDeletionQueue queue;
+    bool child_destroyed = false;
+    // A destroy callback that releases a dependent resource by queueing it (plausible for parent/child objects).
+    queue.push(1, [&] { queue.push(2, [&] { child_destroyed = true; }); });
+    queue.collect(1);
+    CHECK_FALSE(child_destroyed);
+    CHECK(queue.size() == 1);
+    queue.collect(2);
+    CHECK(child_destroyed);
+    CHECK(queue.size() == 0);
+}
+
+TEST_CASE("flush also runs entries pushed by its callbacks") {
+    ge::rhi::DeferredDeletionQueue queue;
+    bool child_destroyed = false;
+    queue.push(1, [&] { queue.push(5, [&] { child_destroyed = true; }); });
+    queue.flush();
+    CHECK(child_destroyed);
+    CHECK(queue.size() == 0);
+}
+
+TEST_CASE("collect preserves push order across different frames") {
+    ge::rhi::DeferredDeletionQueue queue;
+    std::vector<int> order;
+    queue.push(2, [&] { order.push_back(2); });
+    queue.push(1, [&] { order.push_back(1); });
+    queue.collect(2);
+    CHECK(order == std::vector<int>{2, 1});
+}

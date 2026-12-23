@@ -41,3 +41,13 @@ TEST_CASE("out-of-range handle is rejected") {
     TestPool pool;
     CHECK(pool.get(ge::rhi::Handle<TestTag>{.index = 99, .generation = 1}) == nullptr);
 }
+
+TEST_CASE("const lookup sees live values and rejects stale handles") {
+    TestPool pool;
+    auto a = pool.insert(3);
+    const TestPool& view = pool;
+    REQUIRE(view.get(a) != nullptr);
+    CHECK(*view.get(a) == 3);
+    pool.remove(a);
+    CHECK(view.get(a) == nullptr);
+}
