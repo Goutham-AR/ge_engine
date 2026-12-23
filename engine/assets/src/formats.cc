@@ -1,6 +1,7 @@
 #include "gengine/assets/formats.hh"
 
 #include <array>
+#include <bit>
 #include <cstring>
 #include <type_traits>
 #include <utility>
@@ -10,6 +11,7 @@ namespace ge::assets {
     // and break deterministic output. These types must stay padding-free.
     static_assert(sizeof(Vec2) == 8 && sizeof(Vec3) == 12 && sizeof(Vec4) == 16 && sizeof(Quat) == 16);
     static_assert(sizeof(Guid) == 16 && sizeof(Aabb) == 24 && sizeof(MeshVertex) == 32);
+    static_assert(std::endian::native == std::endian::little, "cooked formats are little-endian");
 
     namespace {
         using Magic = std::array<char, 4>;
@@ -185,6 +187,11 @@ namespace ge::assets {
         u32 srgb = 0;
         if (!r.header(kTextureMagic) || !r.get(texture.width) || !r.get(texture.height) || !r.get(srgb) || srgb > 1) {
             return invalid("texture", "bad or truncated header");
+        }
+        // Bound each extent first: with both <= kMaxTextureExtent the byte count cannot overflow.
+        if (texture.width == 0 || texture.height == 0 || texture.width > kMaxTextureExtent ||
+            texture.height > kMaxTextureExtent) {
+            return invalid("texture", "extent {}x{} outside 1..{}", texture.width, texture.height, kMaxTextureExtent);
         }
         const u64 size = u64{texture.width} * texture.height * 4;
         if (size != r.remaining()) {

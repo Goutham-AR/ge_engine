@@ -27,6 +27,7 @@ namespace ge::assets {
 
     inline constexpr u32 kFormatVersion = 1;
     inline constexpr std::size_t kMaxNameLength = 4096;
+    inline constexpr u32 kMaxTextureExtent = 16384;
 
     struct MeshVertex {
         Vec3 position;

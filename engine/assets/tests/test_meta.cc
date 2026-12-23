@@ -83,3 +83,10 @@ TEST_CASE("malformed manifest lines are rejected with the line number") {
     CHECK_FALSE(parse_manifest(to_string(Guid{1, 0}) + " mesh\n").has_value());
     CHECK(parse_manifest("").value().empty());
 }
+
+TEST_CASE("manifest with a duplicate guid is rejected") {
+    const std::string line = to_string(Guid{1, 0}) + " mesh a.gltf#mesh0\n";
+    const auto parsed = parse_manifest(line + line);
+    REQUIRE_FALSE(parsed.has_value());
+    CHECK(parsed.error().code == ErrorCode::InvalidArgument);
+}

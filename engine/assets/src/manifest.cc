@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <array>
 #include <optional>
+#include <tuple>
 
 namespace ge::assets {
     namespace {
@@ -17,7 +18,10 @@ namespace ge::assets {
     }  // namespace
 
     std::string write_manifest(std::vector<ManifestEntry> entries) {
-        std::ranges::sort(entries, {}, &ManifestEntry::guid);
+        // Full key, so the output never depends on input order.
+        std::ranges::sort(entries, [](const ManifestEntry& a, const ManifestEntry& b) {
+            return std::tie(a.guid, a.type, a.source) < std::tie(b.guid, b.type, b.source);
+        });
         std::string text;
         for (const ManifestEntry& e : entries) {
             text += to_string(e.guid);
@@ -54,6 +58,10 @@ namespace ge::assets {
             const auto type = parse_type(line.substr(first + 1, second - first - 1));
             if (!guid || !type) {
                 return make_error(ErrorCode::InvalidArgument, "manifest line {}: bad guid or asset type", line_number);
+            }
+            if (std::ranges::find(entries, *guid, &ManifestEntry::guid) != entries.end()) {
+                return make_error(ErrorCode::InvalidArgument, "manifest line {}: duplicate guid {}", line_number,
+                                  to_string(*guid));
             }
             entries.push_back(
                 ManifestEntry{.guid = *guid, .type = *type, .source = std::string{line.substr(second + 1)}});

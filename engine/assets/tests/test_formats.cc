@@ -140,7 +140,7 @@ TEST_CASE("invalid content is rejected") {
 
     TextureData short_pixels = sample_texture();
     short_pixels.width = 3;  // claims 12 bytes, holds 8
-    CHECK_FALSE(deserialize_texture(serialize(short_pixels)).has_value());
+    CHECK(deserialize_texture(serialize(short_pixels)).error().code == ErrorCode::InvalidArgument);
 
     SceneData forward_parent = sample_scene();
     forward_parent.nodes[0].parent = 1;
@@ -153,4 +153,37 @@ TEST_CASE("invalid content is rejected") {
     SceneData long_name = sample_scene();
     long_name.nodes[0].name = std::string(4097, 'n');
     CHECK(deserialize_scene(serialize(long_name)).error().code == ErrorCode::InvalidArgument);
+}
+
+TEST_CASE("texture dimensions that overflow the byte count are rejected") {
+    // 2^31 x 2^31 x 4 bytes is exactly 2^64, which wraps to 0 in 64-bit arithmetic: with no pixel bytes
+    // in the file, a naive size check would accept it.
+    TextureData empty{.width = 1, .height = 1, .srgb = true, .rgba8 = std::vector<std::byte>(4)};
+    auto bytes = serialize(empty);
+    bytes.resize(bytes.size() - 4);  // drop the pixel payload
+    patch_u32(bytes, 8, 0x80000000U);
+    patch_u32(bytes, 12, 0x80000000U);
+    CHECK(deserialize_texture(bytes).error().code == ErrorCode::InvalidArgument);
+}
+
+TEST_CASE("zero-sized and oversized textures are rejected") {
+    TextureData zero{.width = 0, .height = 4, .srgb = true, .rgba8 = {}};
+    CHECK(deserialize_texture(serialize(zero)).error().code == ErrorCode::InvalidArgument);
+    auto bytes = serialize(TextureData{.width = 1, .height = 1, .srgb = true, .rgba8 = std::vector<std::byte>(4)});
+    patch_u32(bytes, 8, kMaxTextureExtent + 1);
+    CHECK(deserialize_texture(bytes).error().code == ErrorCode::InvalidArgument);
+}
+
+TEST_CASE("every format rejects a flipped magic byte and version 2") {
+    for (const auto& bytes : {serialize(sample_mesh()), serialize(sample_texture()), serialize(sample_scene())}) {
+        auto flipped = bytes;
+        flipped[1] = std::byte{'?'};
+        auto versioned = bytes;
+        patch_u32(versioned, 4, 2);
+        for (const auto& candidate : {flipped, versioned}) {
+            CHECK_FALSE(deserialize_mesh(candidate).has_value());
+            CHECK_FALSE(deserialize_texture(candidate).has_value());
+            CHECK_FALSE(deserialize_scene(candidate).has_value());
+        }
+    }
 }
