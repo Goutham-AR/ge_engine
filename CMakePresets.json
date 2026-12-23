@@ -1,0 +1,44 @@
+{
+    "version": 6,
+    "cmakeMinimumRequired": { "major": 3, "minor": 25, "patch": 0 },
+    "configurePresets": [
+        {
+            "name": "base",
+            "hidden": true,
+            "generator": "Ninja",
+            "binaryDir": "${sourceDir}/build/${presetName}",
+            "cacheVariables": { "CMAKE_EXPORT_COMPILE_COMMANDS": "ON" }
+        },
+        { "name": "dev-debug", "inherits": "base", "cacheVariables": { "CMAKE_BUILD_TYPE": "Debug" } },
+        { "name": "dev-release", "inherits": "base", "cacheVariables": { "CMAKE_BUILD_TYPE": "RelWithDebInfo" } },
+        {
+            "name": "asan",
+            "inherits": "base",
+            "cacheVariables": { "CMAKE_BUILD_TYPE": "Debug", "GE_ENABLE_ASAN": "ON" }
+        },
+        {
+            "name": "ci",
+            "inherits": "base",
+            "cacheVariables": { "CMAKE_BUILD_TYPE": "RelWithDebInfo", "GE_WARNINGS_AS_ERRORS": "ON" }
+        },
+        {
+            "name": "shipping",
+            "inherits": "base",
+            "cacheVariables": { "CMAKE_BUILD_TYPE": "Release", "GE_ENABLE_PROFILING": "OFF" }
+        }
+    ],
+    "buildPresets": [
+        { "name": "dev-debug", "configurePreset": "dev-debug" },
+        { "name": "dev-release", "configurePreset": "dev-release" },
+        { "name": "asan", "configurePreset": "asan" },
+        { "name": "ci", "configurePreset": "ci" },
+        { "name": "shipping", "configurePreset": "shipping" }
+    ],
+    "testPresets": [
+        { "name": "dev-debug", "configurePreset": "dev-debug", "output": { "outputOnFailure": true }, "execution": { "noTestsAction": "error" } },
+        { "name": "dev-release", "configurePreset": "dev-release", "output": { "outputOnFailure": true }, "execution": { "noTestsAction": "error" } },
+        { "name": "asan", "configurePreset": "asan", "output": { "outputOnFailure": true }, "execution": { "noTestsAction": "error" } },
+        { "name": "ci", "configurePreset": "ci", "output": { "outputOnFailure": true }, "execution": { "noTestsAction": "error" } },
+        { "name": "shipping", "configurePreset": "shipping", "output": { "outputOnFailure": true }, "execution": { "noTestsAction": "error" } }
+    ]
+}

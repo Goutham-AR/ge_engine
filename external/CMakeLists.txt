@@ -11,7 +11,20 @@ if(GE_BUILD_TESTS)
     add_library(doctest INTERFACE)
     target_include_directories(doctest SYSTEM INTERFACE ${CMAKE_CURRENT_SOURCE_DIR}/doctest)
     add_library(doctest::doctest ALIAS doctest)
+
+    # Shared doctest main so each module's test executable only lists its own test files.
+    add_library(gengine_test_main STATIC ${CMAKE_SOURCE_DIR}/engine/test_support/doctest_main.cc)
+    target_link_libraries(gengine_test_main PUBLIC doctest::doctest)
 endif()
 
-# --- glad: vendored, generated with: glad --api="gl:core=4.1" --extensions="" c ---
-add_subdirectory(glad)
+# --- Tracy: third-party profiler client. Our warning flags are deliberately not applied to it.
+set(TRACY_ENABLE ${GE_ENABLE_PROFILING} CACHE BOOL "" FORCE)
+set(TRACY_ON_DEMAND ON CACHE BOOL "" FORCE)
+add_subdirectory(tracy)
+# Make Tracy's headers SYSTEM for consumers so -Werror/-Wconversion in our code is not triggered by them.
+get_target_property(_tracy_inc TracyClient INTERFACE_INCLUDE_DIRECTORIES)
+if(_tracy_inc)
+    set_target_properties(TracyClient PROPERTIES INTERFACE_SYSTEM_INCLUDE_DIRECTORIES "${_tracy_inc}")
+endif()
+# Tracy's own sources use sprintf (deprecated on macOS); silence that for the third-party target only.
+target_compile_options(TracyClient PRIVATE -Wno-deprecated-declarations)
