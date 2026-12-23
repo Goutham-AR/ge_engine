@@ -1,0 +1,104 @@
+#include "archetype.hh"
+
+#include <algorithm>
+#include <mutex>
+#include <new>
+
+namespace ge::scene::detail {
+    namespace {
+        struct ComponentRegistry {
+            std::mutex mutex;
+            std::vector<ComponentInfo> infos;
+        };
+
+        ComponentRegistry& component_registry() {
+            static ComponentRegistry registry;
+            return registry;
+        }
+    }  // namespace
+
+    u32 register_component(const ComponentInfo& info) {
+        auto& registry = component_registry();
+        const std::scoped_lock lock{registry.mutex};
+        GE_ASSERT(registry.infos.size() < kMaxComponentTypes);
+        registry.infos.reserve(kMaxComponentTypes);  // keeps references from component_info() stable
+        registry.infos.push_back(info);
+        return static_cast<u32>(registry.infos.size() - 1);
+    }
+
+    const ComponentInfo& component_info(u32 id) {
+        auto& registry = component_registry();
+        const std::scoped_lock lock{registry.mutex};
+        GE_ASSERT(id < registry.infos.size());
+        return registry.infos[id];
+    }
+
+    Column::Column(u32 id) : id_(id), info_(&component_info(id)) {}
+
+    Column::~Column() {
+        for (u32 row = 0; row < size_; ++row) {
+            info_->destroy(data_ + static_cast<std::size_t>(row) * info_->size);  // at() asserts, which may throw
+        }
+        ::operator delete(data_, std::align_val_t{info_->align});
+    }
+
+    Column::Column(Column&& other) noexcept
+        : id_(other.id_), info_(other.info_), data_(other.data_), size_(other.size_), capacity_(other.capacity_) {
+        other.data_ = nullptr;
+        other.size_ = 0;
+        other.capacity_ = 0;
+    }
+
+    void* Column::at(u32 row) const {
+        GE_ASSERT(row < capacity_);
+        return data_ + static_cast<std::size_t>(row) * info_->size;
+    }
+
+    void* Column::push_uninitialized() {
+        if (size_ == capacity_) {
+            grow();
+        }
+        return at(size_++);
+    }
+
+    void Column::swap_remove(u32 row) {
+        GE_ASSERT(row < size_);
+        const u32 last = size_ - 1;
+        info_->destroy(at(row));
+        if (row != last) {
+            info_->move_construct(at(row), at(last));
+            info_->destroy(at(last));
+        }
+        --size_;
+    }
+
+    void Column::grow() {
+        const u32 new_capacity = std::max<u32>(8, capacity_ * 2);
+        auto* fresh = static_cast<std::byte*>(
+            ::operator new(static_cast<std::size_t>(new_capacity) * info_->size, std::align_val_t{info_->align}));
+        for (u32 row = 0; row < size_; ++row) {
+            void* src = at(row);
+            info_->move_construct(fresh + static_cast<std::size_t>(row) * info_->size, src);
+            info_->destroy(src);
+        }
+        ::operator delete(data_, std::align_val_t{info_->align});
+        data_ = fresh;
+        capacity_ = new_capacity;
+    }
+
+    Archetype::Archetype(const ComponentMask& mask) : mask_(mask) {
+        for (u32 id = 0; id < kMaxComponentTypes; ++id) {
+            if (mask.test(id)) {
+                columns_.emplace_back(id);
+            }
+        }
+    }
+
+    Column* Archetype::column(u32 id) {
+        if (id >= kMaxComponentTypes || !mask_.test(id)) {
+            return nullptr;
+        }
+        const auto it = std::ranges::lower_bound(columns_, id, {}, &Column::id);
+        return &*it;
+    }
+}  // namespace ge::scene::detail
