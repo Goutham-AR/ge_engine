@@ -5,11 +5,13 @@ ge_add_module(scene
         src/archetype.cc
         src/components.cc
         src/hierarchy.cc
-    PUBLIC_DEPS gengine::core
+        src/instantiate.cc
+    PUBLIC_DEPS gengine::assets gengine::core
 )
 
 ge_add_module_tests(scene
     SOURCES
         tests/test_world.cc
         tests/test_hierarchy.cc
+        tests/test_instantiate.cc
 )
