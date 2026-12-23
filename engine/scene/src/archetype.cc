@@ -1,14 +1,21 @@
 #include "archetype.hh"
 
 #include <algorithm>
+#include <array>
+#include <cstdlib>
 #include <mutex>
 #include <new>
 
+#include "gengine/core/assert.hh"
+#include "gengine/core/log.hh"
+
 namespace ge::scene::detail {
     namespace {
+        // Fixed storage: references handed out by component_info() can never move.
         struct ComponentRegistry {
             std::mutex mutex;
-            std::vector<ComponentInfo> infos;
+            std::array<ComponentInfo, kMaxComponentTypes> infos{};
+            u32 count = 0;
         };
 
         ComponentRegistry& component_registry() {
@@ -20,16 +27,19 @@ namespace ge::scene::detail {
     u32 register_component(const ComponentInfo& info) {
         auto& registry = component_registry();
         const std::scoped_lock lock{registry.mutex};
-        GE_ASSERT(registry.infos.size() < kMaxComponentTypes);
-        registry.infos.reserve(kMaxComponentTypes);  // keeps references from component_info() stable
-        registry.infos.push_back(info);
-        return static_cast<u32>(registry.infos.size() - 1);
+        if (registry.count == kMaxComponentTypes) {
+            // Checked in every build type: the ComponentMask cannot represent another type.
+            Log::error("scene: more than {} component types registered", kMaxComponentTypes);
+            std::abort();
+        }
+        registry.infos[registry.count] = info;
+        return registry.count++;
     }
 
     const ComponentInfo& component_info(u32 id) {
         auto& registry = component_registry();
         const std::scoped_lock lock{registry.mutex};
-        GE_ASSERT(id < registry.infos.size());
+        GE_ASSERT(id < registry.count);
         return registry.infos[id];
     }
 
@@ -37,7 +47,8 @@ namespace ge::scene::detail {
 
     Column::~Column() {
         for (u32 row = 0; row < size_; ++row) {
-            info_->destroy(data_ + static_cast<std::size_t>(row) * info_->size);  // at() asserts, which may throw
+            info_->destroy(data_ + static_cast<std::size_t>(row) *
+                                       info_->size);  // not at(): keep the destructor free of asserts
         }
         ::operator delete(data_, std::align_val_t{info_->align});
     }
@@ -50,7 +61,7 @@ namespace ge::scene::detail {
     }
 
     void* Column::at(u32 row) const {
-        GE_ASSERT(row < capacity_);
+        GE_ASSERT(row < size_);
         return data_ + static_cast<std::size_t>(row) * info_->size;
     }
 
@@ -58,7 +69,7 @@ namespace ge::scene::detail {
         if (size_ == capacity_) {
             grow();
         }
-        return at(size_++);
+        return data_ + static_cast<std::size_t>(size_++) * info_->size;
     }
 
     void Column::swap_remove(u32 row) {

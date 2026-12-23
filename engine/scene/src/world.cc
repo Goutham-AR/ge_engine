@@ -1,6 +1,7 @@
 #include "gengine/scene/world.hh"
 
 #include "archetype.hh"
+#include "gengine/core/assert.hh"
 
 namespace ge::scene {
     using detail::Archetype;
@@ -138,7 +139,7 @@ namespace ge::scene {
     }
 
     void World::for_each_archetype_raw(std::span<const u32> ids, void* context,
-                                       void (*visit)(void*, const detail::ArchetypeView&)) {
+                                       void (*visit)(void*, const detail::ArchetypeView&)) const {
         ComponentMask required;
         for (const u32 id : ids) {
             required.set(id);

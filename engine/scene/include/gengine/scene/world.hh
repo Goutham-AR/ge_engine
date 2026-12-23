@@ -14,7 +14,6 @@
 #include <utility>
 #include <vector>
 
-#include "gengine/core/assert.hh"
 #include "gengine/core/types.hh"
 #include "gengine/scene/entity.hh"
 
@@ -44,9 +43,21 @@ namespace ge::scene {
         };
     }  // namespace detail
 
-    // Process-wide id for component type T, assigned on first use.
+    template <typename T>
+    u32 component_id_unqualified();
+
+    // Process-wide id for component type T (cv/ref qualifiers ignored), assigned on first use.
     template <typename T>
     u32 component_id() {
+        if constexpr (!std::is_same_v<T, std::remove_cvref_t<T>>) {
+            return component_id<std::remove_cvref_t<T>>();  // const A and A are one component
+        } else {
+            return component_id_unqualified<T>();
+        }
+    }
+
+    template <typename T>
+    u32 component_id_unqualified() {
         static_assert(std::is_nothrow_move_constructible_v<T>, "components must be nothrow-movable");
         static const u32 id = detail::register_component(detail::ComponentInfo{
             .size = sizeof(T),
@@ -114,7 +125,7 @@ namespace ge::scene {
         // Const overload: fn(Entity, const Ts&...).
         template <typename... Ts, typename F>
         void each(F&& fn) const {
-            const_cast<World*>(this)->each_impl<Ts...>(
+            each_impl<Ts...>(
                 [&](Entity entity, Ts&... components) { fn(entity, static_cast<const Ts&>(components)...); });
         }
 
@@ -127,7 +138,7 @@ namespace ge::scene {
         };
 
         template <typename... Ts, typename F>
-        void each_impl(F&& fn) {
+        void each_impl(F&& fn) const {
             static_assert(sizeof...(Ts) > 0, "each needs at least one component type");
             const std::array<u32, sizeof...(Ts)> ids{component_id<Ts>()...};
             ++iterating_;
@@ -144,13 +155,13 @@ namespace ge::scene {
 
         // Calls visit once per archetype holding every id, with columns in the order of ids.
         template <typename Visit>
-        void for_each_archetype(std::span<const u32> ids, Visit&& visit) {
+        void for_each_archetype(std::span<const u32> ids, Visit&& visit) const {
             for_each_archetype_raw(ids, &visit, [](void* context, const detail::ArchetypeView& view) {
                 (*static_cast<std::remove_reference_t<Visit>*>(context))(view);
             });
         }
         void for_each_archetype_raw(std::span<const u32> ids, void* context,
-                                    void (*visit)(void*, const detail::ArchetypeView&));
+                                    void (*visit)(void*, const detail::ArchetypeView&)) const;
 
         [[nodiscard]] const Record* record(Entity entity) const;
         [[nodiscard]] void* get_raw(Entity entity, u32 id) const;
@@ -167,6 +178,6 @@ namespace ge::scene {
         std::vector<std::unique_ptr<detail::Archetype>> archetypes_;
         std::unordered_map<u64, u32> archetype_by_mask_;
         u32 live_count_ = 0;
-        u32 iterating_ = 0;
+        mutable u32 iterating_ = 0;  // mutable: const each() also marks iteration
     };
 }  // namespace ge::scene

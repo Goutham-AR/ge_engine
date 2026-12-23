@@ -169,3 +169,32 @@ TEST_CASE("world is movable") {
     World other = std::move(world);
     CHECK(other.get<Label>(e)->text == "moved");
 }
+
+TEST_CASE("const-qualified component types name the same component") {
+    World world;
+    const Entity e = world.create();
+    world.add<A>(e, 4u);
+    CHECK(component_id<const A>() == component_id<A>());
+    CHECK(world.has<const A>(e));
+    REQUIRE(world.get<const A>(e) != nullptr);
+    CHECK(world.get<const A>(e)->value == 4u);
+    u32 sum = 0;
+    world.each<const A>([&](Entity, const A& a) { sum += a.value; });
+    CHECK(sum == 4u);
+}
+
+TEST_CASE("removing a component from a middle row keeps the swapped-in entity's data") {
+    World world;
+    std::vector<Entity> es;
+    for (u32 i = 0; i < 5; ++i) {
+        const Entity e = world.create();
+        world.add<A>(e, i);
+        world.add<B>(e, i * 10u);
+        es.push_back(e);
+    }
+    CHECK(world.remove<B>(es[1]));  // es[4] is swapped into row 1 of {A,B}
+    CHECK(world.get<B>(es[4])->value == 40u);
+    CHECK(world.get<A>(es[4])->value == 4u);
+    CHECK(world.get<A>(es[1])->value == 1u);
+    CHECK_FALSE(world.has<B>(es[1]));
+}
