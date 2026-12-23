@@ -1,0 +1,145 @@
+#include "cook.hh"
+
+#include <algorithm>
+#include <format>
+#include <fstream>
+#include <map>
+#include <system_error>
+
+#include "gengine/assets/manifest.hh"
+#include "gengine/assets/meta.hh"
+#include "gltf_import.hh"
+#include "png_import.hh"
+
+namespace ge::cooker {
+    namespace {
+        namespace fs = std::filesystem;
+        using assets::AssetType;
+
+        std::string lower_extension(const fs::path& path) {
+            std::string ext = path.extension().string();
+            std::ranges::transform(ext, ext.begin(),
+                                   [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+            return ext;
+        }
+
+        fs::path output_path(const fs::path& output, const CookedOutput& cooked) {
+            return output / (to_string(cooked.guid) + "." + std::string{assets::extension(cooked.type)});
+        }
+
+        bool write_bytes(const fs::path& path, std::span<const std::byte> bytes) {
+            std::ofstream out{path, std::ios::binary | std::ios::trunc};
+            out.write(reinterpret_cast<const char*>(bytes.data()), static_cast<std::streamsize>(bytes.size()));
+            out.close();
+            return static_cast<bool>(out);
+        }
+
+        // Writes every output under a temporary name, then renames them all; on any failure nothing remains.
+        Result<void> write_all(const fs::path& output, const std::vector<CookedOutput>& outputs) {
+            std::vector<fs::path> temps;
+            auto discard = [&] {
+                std::error_code ec;
+                for (const auto& t : temps) {
+                    fs::remove(t, ec);
+                }
+            };
+            for (const CookedOutput& cooked : outputs) {
+                fs::path temp = output_path(output, cooked);
+                temp += ".tmp";
+                temps.push_back(temp);
+                if (!write_bytes(temp, cooked.bytes)) {
+                    discard();
+                    return make_error(ErrorCode::IoError, "cannot write {}", temp.string());
+                }
+            }
+            for (std::size_t i = 0; i < outputs.size(); ++i) {
+                std::error_code ec;
+                fs::rename(temps[i], output_path(output, outputs[i]), ec);
+                if (ec) {
+                    discard();
+                    return make_error(ErrorCode::IoError, "cannot write {}", output_path(output, outputs[i]).string());
+                }
+            }
+            return {};
+        }
+
+        Result<std::vector<CookedOutput>> cook_one(const fs::path& file, const fs::path& source,
+                                                   const std::string& relative) {
+            auto guid = assets::ensure_meta(file);
+            if (!guid) {
+                return std::unexpected(std::move(guid.error()));
+            }
+            if (lower_extension(file) == ".png") {
+                auto texture = import_png(file);
+                if (!texture) {
+                    return std::unexpected(std::move(texture.error()));
+                }
+                return std::vector<CookedOutput>{CookedOutput{.guid = *guid,
+                                                              .type = AssetType::Texture,
+                                                              .source = relative,
+                                                              .bytes = assets::serialize(*texture)}};
+            }
+            return import_gltf(file, source, relative, *guid);
+        }
+    }  // namespace
+
+    CookReport cook_directory(const fs::path& source, const fs::path& output) {
+        CookReport report;
+        std::error_code ec;
+        if (!fs::is_directory(source, ec)) {
+            report.errors.push_back(std::format("{}: source directory not found", source.string()));
+            return report;
+        }
+        fs::create_directories(output, ec);
+        if (ec) {
+            report.errors.push_back(std::format("{}: cannot create output directory", output.string()));
+            return report;
+        }
+
+        // Sorted by relative path so cooking order (and thus any generated .meta) never depends on the filesystem.
+        std::map<std::string, fs::path> files;
+        for (const auto& entry : fs::recursive_directory_iterator(source, ec)) {
+            const std::string ext = lower_extension(entry.path());
+            if (entry.is_regular_file() && (ext == ".png" || ext == ".gltf" || ext == ".glb")) {
+                files.emplace(fs::relative(entry.path(), source).generic_string(), entry.path());
+            }
+        }
+
+        std::vector<assets::ManifestEntry> manifest;
+        std::map<Guid, std::string> owners;  // guid -> source, to catch copied .meta files
+        for (const auto& [relative, file] : files) {
+            auto outputs = cook_one(file, source, relative);
+            if (outputs) {
+                for (const CookedOutput& cooked : *outputs) {
+                    if (const auto it = owners.find(cooked.guid); it != owners.end()) {
+                        outputs =
+                            make_error(ErrorCode::InvalidArgument, "guid {} is already used by {} (copied .meta?)",
+                                       to_string(cooked.guid), it->second);
+                        break;
+                    }
+                }
+            }
+            if (outputs) {
+                if (auto written = write_all(output, *outputs); !written) {
+                    outputs = std::unexpected(std::move(written.error()));
+                }
+            }
+            if (!outputs) {
+                report.errors.push_back(std::format("{}: {}", relative, outputs.error().message));
+                continue;
+            }
+            for (CookedOutput& cooked : *outputs) {
+                owners.emplace(cooked.guid, cooked.source);
+                manifest.push_back(
+                    assets::ManifestEntry{.guid = cooked.guid, .type = cooked.type, .source = cooked.source});
+                ++report.cooked;
+            }
+        }
+
+        const std::string text = assets::write_manifest(std::move(manifest));
+        if (!write_bytes(output / assets::kManifestFile, std::as_bytes(std::span{text.data(), text.size()}))) {
+            report.errors.push_back(std::format("{}: cannot write manifest", output.string()));
+        }
+        return report;
+    }
+}  // namespace ge::cooker

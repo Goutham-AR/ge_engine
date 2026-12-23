@@ -54,3 +54,18 @@ add_library(GPUOpen::VulkanMemoryAllocator ALIAS ge_vma)
 # Entry points come from volk's loaded pointers (VK_NO_PROTOTYPES): never linked statically.
 target_compile_definitions(ge_vma INTERFACE VMA_STATIC_VULKAN_FUNCTIONS=0 VMA_DYNAMIC_VULKAN_FUNCTIONS=1
                                             VMA_VULKAN_VERSION=1003000)
+
+# --- Asset importers (used only by tools/asset_cooker). Implementation TUs are C files compiled with -w:
+# --- third-party code is kept out of our warning flags and clang-tidy.
+add_library(ge_cgltf STATIC ${CMAKE_CURRENT_SOURCE_DIR}/ge_impl/cgltf_impl.c)
+target_include_directories(ge_cgltf SYSTEM PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/cgltf)
+target_compile_options(ge_cgltf PRIVATE -w)
+add_library(cgltf::cgltf ALIAS ge_cgltf)
+
+add_library(ge_stb_image STATIC ${CMAKE_CURRENT_SOURCE_DIR}/ge_impl/stb_image_impl.c)
+target_include_directories(ge_stb_image SYSTEM PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/stb)
+target_compile_options(ge_stb_image PRIVATE -w)
+
+add_library(ge_stb_image_write STATIC ${CMAKE_CURRENT_SOURCE_DIR}/ge_impl/stb_image_write_impl.c)
+target_include_directories(ge_stb_image_write SYSTEM PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/stb)
+target_compile_options(ge_stb_image_write PRIVATE -w)
