@@ -26,6 +26,10 @@ static_assert(static_cast<int>(ge::MouseButton::Right) == GLFW_MOUSE_BUTTON_RIGH
 static_assert(static_cast<int>(ge::MouseButton::Middle) == GLFW_MOUSE_BUTTON_MIDDLE);
 
 namespace ge {
+    namespace detail {
+        void release_metal_layer(void* layer);  // window_metal.mm
+    }  // namespace detail
+
     namespace {
         // GLFW must be initialised once and terminated after the last window is gone.
         int g_window_count = 0;
@@ -98,6 +102,7 @@ namespace ge {
     }
 
     Window::~Window() {
+        detail::release_metal_layer(metal_layer_);
         if (handle_ != nullptr) {
             glfwDestroyWindow(handle_);
             --g_window_count;

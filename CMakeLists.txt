@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.25)
-project(g_engine VERSION 0.1.0 LANGUAGES C CXX) # Version taken for the engine in version.cc
+project(g_engine VERSION 0.1.0 LANGUAGES C CXX OBJC OBJCXX) # Version taken for the engine in version.cc
 
 set(CMAKE_CXX_STANDARD 23)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -15,10 +15,13 @@ option(GE_WARNINGS_AS_ERRORS "Treat compiler warnings as errors" OFF)
 option(GE_BUILD_TESTS "Build unit tests" ON)
 option(GE_ENABLE_PROFILING "Enable Tracy profiling instrumentation" ON)
 option(GE_BUILD_SANDBOX "Build sandbox demos" ON)
+option(GE_BUILD_TOOLS "Build developer tools" ON)
 
 include(cmake/CompilerSettings.cmake)
 include(cmake/GeModule.cmake)
 include(cmake/Tooling.cmake)
+include(cmake/Vulkan.cmake)
+include(cmake/Shaders.cmake)
 
 if(GE_BUILD_TESTS)
     enable_testing()
@@ -26,6 +29,10 @@ endif()
 
 add_subdirectory(external)
 add_subdirectory(engine)
+
+if(GE_BUILD_TOOLS)
+    add_subdirectory(tools)
+endif()
 
 if(GE_BUILD_SANDBOX)
     add_subdirectory(sandbox)
