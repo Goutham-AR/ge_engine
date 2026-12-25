@@ -120,13 +120,14 @@ namespace ge::rhi::vulkan {
             .topology = VK_PRIMITIVE_TOPOLOGY_TRIANGLE_LIST};
         const VkPipelineViewportStateCreateInfo viewport{
             .sType = VK_STRUCTURE_TYPE_PIPELINE_VIEWPORT_STATE_CREATE_INFO, .viewportCount = 1, .scissorCount = 1};
-        // Counter-clockwise front faces: projection matrices flip Y for Vulkan, which keeps the usual winding.
+        // Projection matrices flip Y for Vulkan, which keeps the usual winding, so FrontFace maps one to one.
         const VkPipelineRasterizationStateCreateInfo rasterization{
             .sType = VK_STRUCTURE_TYPE_PIPELINE_RASTERIZATION_STATE_CREATE_INFO,
             .polygonMode = VK_POLYGON_MODE_FILL,
             .cullMode = desc.cull == CullMode::Back ? VkCullModeFlags{VK_CULL_MODE_BACK_BIT}
                                                     : VkCullModeFlags{VK_CULL_MODE_NONE},
-            .frontFace = VK_FRONT_FACE_COUNTER_CLOCKWISE,
+            .frontFace =
+                desc.front_face == FrontFace::Clockwise ? VK_FRONT_FACE_CLOCKWISE : VK_FRONT_FACE_COUNTER_CLOCKWISE,
             .lineWidth = 1.0f};
         const VkPipelineMultisampleStateCreateInfo multisample{
             .sType = VK_STRUCTURE_TYPE_PIPELINE_MULTISAMPLE_STATE_CREATE_INFO,

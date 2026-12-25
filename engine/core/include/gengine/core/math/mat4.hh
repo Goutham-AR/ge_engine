@@ -74,6 +74,12 @@ namespace ge {
         return Vec3{r.x, r.y, r.z};
     }
 
+    // Determinant of the upper 3x3. Negative means the transform mirrors, which reverses triangle winding.
+    constexpr f32 determinant3x3(const Mat4& m) {
+        const auto& c = m.columns;
+        return dot(cross(Vec3{c[0].x, c[0].y, c[0].z}, Vec3{c[1].x, c[1].y, c[1].z}), Vec3{c[2].x, c[2].y, c[2].z});
+    }
+
     // Returns nullopt when |determinant| < 1e-8.
     std::optional<Mat4> inverse(const Mat4& m);
 

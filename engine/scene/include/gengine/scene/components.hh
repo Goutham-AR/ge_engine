@@ -1,0 +1,50 @@
+#pragma once
+
+// Engine-provided components. All are plain structs; reflection for the editor and serializer is
+// registered by register_components().
+
+#include <string>
+
+#include "gengine/core/guid.hh"
+#include "gengine/core/math/mat4.hh"
+#include "gengine/core/math/quat.hh"
+#include "gengine/core/math/vec.hh"
+#include "gengine/scene/entity.hh"
+
+namespace ge::scene {
+    struct Name {
+        std::string value;
+    };
+
+    // Local transform, relative to Parent (or the world when there is none).
+    struct Transform {
+        Vec3 translation;
+        Quat rotation;
+        Vec3 scale{1.0f, 1.0f, 1.0f};
+    };
+
+    struct Parent {
+        Entity entity;
+    };
+
+    // Written by update_world_transforms; read by render extraction.
+    struct WorldTransform {
+        Mat4 matrix = Mat4::identity();
+    };
+
+    struct MeshRenderer {
+        Guid mesh;
+        Guid texture;  // null: untextured
+        Vec4 base_color{1.0f, 1.0f, 1.0f, 1.0f};
+    };
+
+    struct Camera {
+        f32 fov_y_radians = 1.0472f;  // 60 degrees
+        f32 z_near = 0.1f;
+        f32 z_far = 1000.0f;
+    };
+
+    // Reflects Name, Transform, MeshRenderer and Camera. Parent and WorldTransform are not reflected:
+    // FieldKind has no Entity or Mat4 (deliberate in M4a). Idempotent.
+    void register_components();
+}  // namespace ge::scene

@@ -1,0 +1,76 @@
+#pragma once
+
+// Cooked binary formats. Every file starts with { char magic[4]; u32 version; } in host
+// (little-endian) layout. Deserialisers validate every count against the bytes actually present
+// before allocating, and reject trailing bytes.
+
+#include <cstddef>
+#include <span>
+#include <string>
+#include <string_view>
+#include <vector>
+
+#include "gengine/core/error.hh"
+#include "gengine/core/guid.hh"
+#include "gengine/core/math/bounds.hh"
+#include "gengine/core/math/quat.hh"
+#include "gengine/core/math/vec.hh"
+#include "gengine/core/types.hh"
+
+namespace ge::assets {
+    enum class AssetType : u8 { Mesh, Texture, Scene };
+
+    // "mesh", "texture", "scene".
+    std::string_view to_string(AssetType type);
+    // "gmesh", "gtex", "gscene".
+    std::string_view extension(AssetType type);
+
+    inline constexpr u32 kFormatVersion = 1;
+    inline constexpr std::size_t kMaxNameLength = 4096;
+    inline constexpr u32 kMaxTextureExtent = 16384;
+
+    struct MeshVertex {
+        Vec3 position;
+        Vec3 normal;
+        Vec2 uv;
+    };
+    static_assert(sizeof(MeshVertex) == 32);
+
+    // Triangle list.
+    struct MeshData {
+        std::vector<MeshVertex> vertices;
+        std::vector<u32> indices;
+        Aabb bounds;
+    };
+
+    struct TextureData {
+        u32 width = 0;
+        u32 height = 0;
+        bool srgb = true;
+        std::vector<std::byte> rgba8;  // width * height * 4 bytes, rows top to bottom
+    };
+
+    struct SceneNode {
+        std::string name;
+        i32 parent = -1;  // index of an earlier node, or -1 for a root
+        Vec3 translation;
+        Quat rotation;
+        Vec3 scale{1.0f, 1.0f, 1.0f};
+        Guid mesh;     // null: no mesh
+        Guid texture;  // null: untextured
+        Vec4 base_color{1.0f, 1.0f, 1.0f, 1.0f};
+    };
+
+    struct SceneData {
+        std::vector<SceneNode> nodes;  // parents precede their children
+    };
+
+    std::vector<std::byte> serialize(const MeshData& mesh);
+    std::vector<std::byte> serialize(const TextureData& texture);
+    std::vector<std::byte> serialize(const SceneData& scene);
+
+    // All return InvalidArgument for truncated, mislabelled, oversized-count or inconsistent input.
+    Result<MeshData> deserialize_mesh(std::span<const std::byte> bytes);
+    Result<TextureData> deserialize_texture(std::span<const std::byte> bytes);
+    Result<SceneData> deserialize_scene(std::span<const std::byte> bytes);
+}  // namespace ge::assets

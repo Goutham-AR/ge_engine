@@ -41,8 +41,12 @@ namespace ge::rhi::vulkan {
         GE_ASSERT(size <= from->size && size <= to->size, "copy_buffer: size exceeds a buffer");
         const VkBufferCopy region{.size = size};
         vkCmdCopyBuffer(cmd_, from->buffer, to->buffer, 1, &region);
+        transfer_barrier();
+    }
+
+    void VulkanCommandList::transfer_barrier() {
         // texture_barrier is the only explicit barrier API until the M5 render graph, so a copy orders itself
-        // before everything recorded after it (reads and writes of either buffer).
+        // before everything recorded after it (reads and writes of either resource).
         const VkMemoryBarrier2 barrier{.sType = VK_STRUCTURE_TYPE_MEMORY_BARRIER_2,
                                        .srcStageMask = VK_PIPELINE_STAGE_2_ALL_TRANSFER_BIT,
                                        .srcAccessMask = VK_ACCESS_2_TRANSFER_READ_BIT | VK_ACCESS_2_TRANSFER_WRITE_BIT,
@@ -51,6 +55,22 @@ namespace ge::rhi::vulkan {
         const VkDependencyInfo dependency{
             .sType = VK_STRUCTURE_TYPE_DEPENDENCY_INFO, .memoryBarrierCount = 1, .pMemoryBarriers = &barrier};
         vkCmdPipelineBarrier2(cmd_, &dependency);
+    }
+
+    void VulkanCommandList::copy_texture_to_buffer(TextureHandle src, BufferHandle dst) {
+        const VulkanTexture* from = device_.texture(src);
+        const VulkanBuffer* to = device_.buffer(dst);
+        GE_ASSERT(from != nullptr && to != nullptr, "copy_texture_to_buffer: stale handle");
+        if (from == nullptr || to == nullptr) {
+            return;
+        }
+        // Every format the RHI exposes is 4 bytes per texel.
+        GE_ASSERT(u64{from->width} * from->height * 4 <= to->size, "copy_texture_to_buffer: buffer too small");
+        const VkBufferImageCopy region{
+            .imageSubresource = {.aspectMask = from->aspect, .mipLevel = 0, .baseArrayLayer = 0, .layerCount = 1},
+            .imageExtent = {.width = from->width, .height = from->height, .depth = 1}};
+        vkCmdCopyImageToBuffer(cmd_, from->image, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, to->buffer, 1, &region);
+        transfer_barrier();
     }
 
     void VulkanCommandList::push_constants(std::span<const std::byte> data) {
