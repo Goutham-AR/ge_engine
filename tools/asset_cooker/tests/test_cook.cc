@@ -15,6 +15,7 @@
 #include "gengine/assets/loader.hh"
 #include "gengine/assets/meta.hh"
 #include "gengine/core/math/common.hh"
+#include "gengine/core/math/transform.hh"
 
 using namespace ge;
 using namespace ge::assets;
@@ -44,6 +45,12 @@ namespace {
         const std::string fields = std::format(R"("extensionsUsed":["{0}"],"extensionsRequired":["{0}"],)", extension);
         gltf.insert(marker.size(), fields);
         return gltf;
+    }
+
+    std::string replaced(std::string text, std::string_view from, std::string_view to) {
+        const auto at = text.find(from);
+        REQUIRE(at != std::string::npos);
+        return text.replace(at, from.size(), to);
     }
 
     const SceneNode* node_named(const SceneData& scene, std::string_view name) {
@@ -157,13 +164,48 @@ TEST_CASE("node matrix is decomposed into TRS") {
     CHECK(approx_equal(scene->nodes[0].rotation, Quat::identity()));
 }
 
+TEST_CASE("a mirrored node matrix keeps its mirror") {
+    const fixtures::TempDir src;
+    const fixtures::TempDir out;
+    // Column-major T(5,0,0) * Rz(90 degrees) * S(-1,1,1).
+    fixtures::write_text(
+        src.path() / "m.gltf",
+        fixtures::gltf({.nodes = R"([{"name":"m","mesh":0,"matrix":[0,-1,0,0, -1,0,0,0, 0,0,1,0, 5,0,0,1]}])"}));
+    const auto report = cooker::cook_directory(src.path(), out.path());
+    REQUIRE(report.errors.empty());
+    auto loader = AssetLoader::open(out.path());
+    const auto scene = loader->load_scene(loader->find("m.gltf", AssetType::Scene).value());
+    REQUIRE(scene.has_value());
+    REQUIRE(scene->nodes.size() == 1);
+    const SceneNode& node = scene->nodes[0];
+    const Mat4 expected{{Vec4{0, -1, 0, 0}, Vec4{-1, 0, 0, 0}, Vec4{0, 0, 1, 0}, Vec4{5, 0, 0, 1}}};
+    CHECK(approx_equal(compose(Trs{.translation = node.translation, .rotation = node.rotation, .scale = node.scale}),
+                       expected));
+}
+
 TEST_CASE("unsupported glTF content fails that asset only") {
     struct Case {
         const char* name;
         std::string text;
         const char* reason;
     };
+    const std::string index_accessor = R"({"bufferView":3,"componentType":5123,"count":3,"type":"SCALAR")";
+    const std::string normal_accessor = R"({"bufferView":1,"componentType":5126,)";
+    const std::string long_name(kMaxNameLength + 1, 'n');
+    const std::string long_part(kMaxNameLength - 1, 'n');  // fits, but not with the "#0" of a primitive's node
     const std::vector<Case> cases{
+        {"sparse indices",
+         replaced(
+             fixtures::gltf({}), index_accessor,
+             index_accessor +
+                 R"(,"sparse":{"count":1,"indices":{"bufferView":3,"componentType":5123},"values":{"bufferView":3}})"),
+         "sparse"},
+        {"accessor without data", replaced(fixtures::gltf({}), normal_accessor, R"({"componentType":5126,)"),
+         "no buffer view"},
+        {"node name too long", fixtures::gltf({.nodes = std::format(R"([{{"name":"{}","mesh":0}}])", long_name)}),
+         "name"},
+        {"part name too long",
+         fixtures::gltf({.primitives = 2, .nodes = std::format(R"([{{"name":"{}","mesh":0}}])", long_part)}), "name"},
         {"points mode", fixtures::gltf({.mode = 0}), "triangle"},
         {"missing NORMAL", fixtures::gltf({.with_normals = false}), "NORMAL"},
         {"jpeg image", fixtures::gltf({.image_uri = "tex.jpg"}), "PNG"},

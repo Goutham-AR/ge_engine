@@ -37,3 +37,14 @@ TEST_CASE("decompose covers every quaternion extraction branch") {
         CHECK(approx_equal(compose(decompose(m)), m, 1e-4f));
     }
 }
+
+TEST_CASE("decompose keeps a mirror") {
+    // An odd number of negative scale axes is a reflection, which no rotation can express.
+    for (const Vec3 scale : {Vec3{-1, 1, 1}, Vec3{2, -3, 0.5f}, Vec3{1, 2, -3}, Vec3{-1, -2, -3}}) {
+        const Trs trs{.translation = {5, 0, -1},
+                      .rotation = from_axis_angle(normalize(Vec3{1, 2, 3}), radians(70.0f)),
+                      .scale = scale};
+        const Mat4 m = compose(trs);
+        CHECK(approx_equal(compose(decompose(m)), m, 1e-4f));
+    }
+}

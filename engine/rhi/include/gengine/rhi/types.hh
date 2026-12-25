@@ -51,6 +51,7 @@ namespace ge::rhi {
     enum class IndexType : u8 { U16, U32 };
     enum class CompareOp : u8 { Less, Greater, Always };
     enum class CullMode : u8 { None, Back };
+    enum class FrontFace : u8 { CounterClockwise, Clockwise };
     enum class Filter : u8 { Nearest, Linear };
     enum class AddressMode : u8 { Repeat, ClampToEdge };
 
@@ -82,6 +83,7 @@ namespace ge::rhi {
         CompareOp depth_compare = CompareOp::Greater;  // Reverse-Z is the engine default.
         bool depth_write = true;
         CullMode cull = CullMode::Back;
+        FrontFace front_face = FrontFace::CounterClockwise;  // Clockwise suits mirroring transforms.
         std::string debug_name;
     };
 

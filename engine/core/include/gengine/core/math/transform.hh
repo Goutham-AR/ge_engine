@@ -14,7 +14,7 @@ namespace ge {
 
     // translation(T) * to_mat4(R) * scaling(S).
     Mat4 compose(const Trs& trs);
-    // Inverse of compose for matrices without shear or reflection (negative determinant); scale is taken as
-    // positive column lengths.
+    // Inverse of compose for matrices without shear. A reflection (negative determinant) comes back as a negative
+    // scale.x, whichever axes were mirrored: compose(decompose(m)) == m, but the Trs itself may differ.
     Trs decompose(const Mat4& m);
 }  // namespace ge

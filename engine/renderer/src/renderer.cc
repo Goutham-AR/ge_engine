@@ -32,18 +32,26 @@ namespace ge::renderer {
                                                        rhi::Format color_format) {
         std::unique_ptr<Renderer> r{new Renderer(device)};  // private constructor: make_unique cannot reach it
 
-        auto pipeline = device.create_graphics_pipeline({.vertex_spirv = shader_dir / "mesh.vert.spv",
-                                                         .fragment_spirv = shader_dir / "mesh.frag.spv",
-                                                         .color_format = color_format,
-                                                         .depth_format = rhi::Format::D32Float,
-                                                         .depth_compare = rhi::CompareOp::Greater,
-                                                         .depth_write = true,
-                                                         .cull = rhi::CullMode::Back,
-                                                         .debug_name = "renderer mesh"});
+        rhi::PipelineDesc desc{.vertex_spirv = shader_dir / "mesh.vert.spv",
+                               .fragment_spirv = shader_dir / "mesh.frag.spv",
+                               .color_format = color_format,
+                               .depth_format = rhi::Format::D32Float,
+                               .depth_compare = rhi::CompareOp::Greater,
+                               .depth_write = true,
+                               .cull = rhi::CullMode::Back,
+                               .debug_name = "renderer mesh"};
+        auto pipeline = device.create_graphics_pipeline(desc);
         if (!pipeline) {
             return std::unexpected(std::move(pipeline.error()));
         }
         r->pipeline_ = *pipeline;
+        desc.front_face = rhi::FrontFace::Clockwise;
+        desc.debug_name = "renderer mesh mirrored";
+        auto mirrored = device.create_graphics_pipeline(desc);
+        if (!mirrored) {
+            return std::unexpected(std::move(mirrored.error()));
+        }
+        r->mirrored_pipeline_ = *mirrored;
 
         auto sampler = device.create_sampler({.filter = rhi::Filter::Linear, .address = rhi::AddressMode::Repeat});
         if (!sampler) {
@@ -95,8 +103,10 @@ namespace ge::renderer {
         if (sampler_.valid()) {
             device_.destroy(sampler_);
         }
-        if (pipeline_.valid()) {
-            device_.destroy(pipeline_);
+        for (const auto pipeline : {pipeline_, mirrored_pipeline_}) {
+            if (pipeline.valid()) {
+                device_.destroy(pipeline);
+            }
         }
     }
 
@@ -185,7 +195,7 @@ namespace ge::renderer {
                 .base_color = object.base_color,
                 .vertex_buffer = device_.bindless_index(mesh->second.vertices),
                 .texture = device_.bindless_index(texture != textures_.end() ? texture->second : white_)});
-            draws_.push_back(&mesh->second);
+            draws_.push_back(Draw{.mesh = &mesh->second, .mirrored = determinant3x3(object.world) < 0.0f});
         }
         // upload_buffer on a mapped buffer is memcpy + flush: the memory may not be host-coherent.
         if (!packed_.empty()) {
@@ -199,17 +209,23 @@ namespace ge::renderer {
                              .depth = rhi::DepthAttachment{.texture = target.depth, .clear = 0.0f},
                              .width = target.width,
                              .height = target.height});
-        cmd.bind_pipeline(pipeline_);
         const Vec3 light = normalize(world.to_light);
         PushConstants push{.view_projection = world.projection * world.view,
                            .to_light = Vec4{light.x, light.y, light.z, 0.0f},
                            .objects = device_.bindless_index(objects),
                            .sampler = device_.bindless_index(sampler_)};
+        rhi::PipelineHandle bound;
         for (u32 slot = 0; slot < draws_.size(); ++slot) {
+            const Draw& draw = draws_[slot];
+            const rhi::PipelineHandle wanted = draw.mirrored ? mirrored_pipeline_ : pipeline_;
+            if (bound != wanted) {
+                cmd.bind_pipeline(wanted);
+                bound = wanted;
+            }
             push.object_index = slot;
             cmd.push_constants(std::as_bytes(std::span{&push, 1}));
-            cmd.bind_index_buffer(draws_[slot]->indices, rhi::IndexType::U32);
-            cmd.draw_indexed(draws_[slot]->index_count);
+            cmd.bind_index_buffer(draw.mesh->indices, rhi::IndexType::U32);
+            cmd.draw_indexed(draw.mesh->index_count);
         }
         cmd.end_rendering();
         stats.drawn = static_cast<u32>(draws_.size());

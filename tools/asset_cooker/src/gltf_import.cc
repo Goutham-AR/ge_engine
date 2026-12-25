@@ -11,6 +11,7 @@
 #include <optional>
 #include <string_view>
 #include <system_error>
+#include <utility>
 
 #include "gengine/assets/meta.hh"
 #include "gengine/core/math/bounds.hh"
@@ -68,6 +69,22 @@ namespace ge::cooker {
             return cgltf_accessor_read_float(&accessor, index, out.data(), N) != 0;
         }
 
+        // cgltf reads sparse indices and accessors without a buffer view as zeros, which would cook silently wrong
+        // data. Requiring a buffer view also bounds the count by the file's real size (checked by cgltf_validate).
+        Result<void> check_readable(const cgltf_accessor* accessor, std::string_view name, std::string_view where) {
+            if (accessor == nullptr) {
+                return {};
+            }
+            if (accessor->is_sparse != 0) {
+                return make_error(ErrorCode::Unsupported, "{}: {} uses a sparse accessor, which is not supported",
+                                  where, name);
+            }
+            if (accessor->buffer_view == nullptr) {
+                return make_error(ErrorCode::Unsupported, "{}: {} accessor has no buffer view", where, name);
+            }
+            return {};
+        }
+
         Result<assets::MeshData> convert_primitive(const cgltf_primitive& prim, std::string_view where) {
             if (prim.type != cgltf_primitive_type_triangles) {
                 return make_error(ErrorCode::Unsupported, "{}: primitive mode {} is not supported (triangles only)",
@@ -84,6 +101,13 @@ namespace ge::cooker {
             }
             if (uvs != nullptr && (uvs->type != cgltf_type_vec2 || uvs->count != positions->count)) {
                 return make_error(ErrorCode::Unsupported, "{}: TEXCOORD_0 must be vec2 with one per vertex", where);
+            }
+            for (const auto& [accessor, name] :
+                 {std::pair{positions, "POSITION"}, std::pair{normals, "NORMAL"}, std::pair{uvs, "TEXCOORD_0"},
+                  std::pair{static_cast<const cgltf_accessor*>(prim.indices), "indices"}}) {
+                if (auto readable = check_readable(accessor, name, where); !readable) {
+                    return std::unexpected(std::move(readable.error()));
+                }
             }
             if (positions->count > std::numeric_limits<u32>::max()) {
                 return make_error(ErrorCode::Unsupported, "{}: too many vertices", where);
@@ -153,6 +177,13 @@ namespace ge::cooker {
                 for (cgltf_size i = 0; i < scene->nodes_count; ++i) {
                     if (auto added = add_node(*scene->nodes[i], -1, 0); !added) {
                         return std::unexpected(std::move(added.error()));
+                    }
+                }
+                // The loader rejects longer names, so fail here and not at runtime.
+                for (const assets::SceneNode& node : scene_.nodes) {
+                    if (node.name.size() > assets::kMaxNameLength) {
+                        return make_error(ErrorCode::Unsupported, "node name of {} bytes is longer than {}",
+                                          node.name.size(), assets::kMaxNameLength);
                     }
                 }
                 outputs_.push_back(CookedOutput{

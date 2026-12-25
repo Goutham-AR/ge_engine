@@ -14,7 +14,7 @@
 #include "gengine/rhi/device.hh"
 
 namespace ge::renderer {
-    // Minimal forward renderer (replaced in M5): one pipeline, one draw per object, reverse-Z depth.
+    // Minimal forward renderer (replaced in M5): one draw per object, reverse-Z depth, back faces culled.
     class Renderer {
     public:
         // shader_dir holds mesh.{vert,frag}.spv (built from GE_RENDERER_SHADERS). Depth is always D32Float.
@@ -54,16 +54,22 @@ namespace ge::renderer {
             u32 index_count = 0;
         };
 
+        struct Draw {
+            const GpuMesh* mesh = nullptr;
+            bool mirrored = false;  // the world matrix reverses the winding
+        };
+
         explicit Renderer(rhi::Device& device);
 
         rhi::Device& device_;
         rhi::PipelineHandle pipeline_;
+        rhi::PipelineHandle mirrored_pipeline_;  // same state, clockwise front faces
         rhi::SamplerHandle sampler_;
         rhi::TextureHandle white_;
         std::array<rhi::BufferHandle, 2> object_buffers_{};  // alternated by frame_index() % 2
         std::unordered_map<Guid, GpuMesh> meshes_;
         std::unordered_map<Guid, rhi::TextureHandle> textures_;
-        std::vector<GpuObject> packed_;      // per-frame scratch, reused to avoid allocation
-        std::vector<const GpuMesh*> draws_;  // parallel to packed_
+        std::vector<GpuObject> packed_;  // per-frame scratch, reused to avoid allocation
+        std::vector<Draw> draws_;        // parallel to packed_
     };
 }  // namespace ge::renderer

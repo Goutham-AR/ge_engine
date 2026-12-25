@@ -195,3 +195,25 @@ TEST_CASE("a mesh with an out-of-range index is rejected") {
     CHECK(result.error().code == ErrorCode::InvalidArgument);
     CHECK_FALSE(f.renderer->has_mesh(kQuad));
 }
+
+TEST_CASE("a mirrored object keeps its front faces") {
+    // A negative determinant reverses the winding on screen; glTF requires the front face to follow it.
+    Fixture f;
+    REQUIRE(f.renderer->upload_mesh(kQuad, quad()).has_value());
+    const auto centre_is_lit = [&](const std::vector<Mat4>& matrices) {
+        RenderWorld world = camera_world();
+        for (const Mat4& m : matrices) {
+            world.objects.push_back(RenderObject{.world = m, .mesh = kQuad, .base_color = {0, 1, 0, 1}});
+        }
+        CHECK(f.draw(world).drawn == matrices.size());
+        return static_cast<u32>(f.pixel(kSize / 2, kSize / 2)[1]) > 10;
+    };
+    const Mat4 off_screen = translation({100, 0, 0});
+    CHECK(centre_is_lit({scaling({-1, 1, 1})}));
+    CHECK(centre_is_lit({scaling({1, -1, 1})}));
+    // Mirrored along the view axis, the quad faces away from the camera and must be culled.
+    CHECK_FALSE(centre_is_lit({scaling({1, 1, -1})}));
+    // The front face is chosen per object, whatever was drawn before it.
+    CHECK(centre_is_lit({off_screen * scaling({-1, 1, 1}), Mat4::identity()}));
+    CHECK(centre_is_lit({off_screen, scaling({-1, 1, 1})}));
+}

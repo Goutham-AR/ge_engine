@@ -15,6 +15,9 @@ namespace ge {
         if (out.scale.x == 0.0f || out.scale.y == 0.0f || out.scale.z == 0.0f) {
             return out;  // degenerate: rotation is undefined, keep identity
         }
+        if (determinant3x3(m) < 0.0f) {
+            out.scale.x = -out.scale.x;  // move the mirror into the scale: the axes below must form a rotation
+        }
         const Vec3 r0 = c0 / out.scale.x;
         const Vec3 r1 = c1 / out.scale.y;
         const Vec3 r2 = c2 / out.scale.z;
