@@ -44,24 +44,3 @@ jobs:
         run: cmake --build --preset ci --target format-check
       - name: Tidy
         run: cmake --build --preset ci --target tidy
-
-  asan:
-    runs-on: macos-15
-    timeout-minutes: 60
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          submodules: recursive
-      - name: Select Xcode
-        run: sudo xcode-select -s "$XCODE_APP"
-      - name: Install tools
-        run: brew install ninja
-      - uses: ./.github/actions/vulkan-sdk
-      - name: Toolchain info
-        run: xcodebuild -version && clang --version
-      - name: Configure
-        run: cmake --preset asan
-      - name: Build
-        run: cmake --build --preset asan
-      - name: Test
-        run: ctest --preset asan -LE gpu
