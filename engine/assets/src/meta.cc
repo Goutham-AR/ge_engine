@@ -3,7 +3,7 @@
 #include <string>
 #include <string_view>
 
-#include "file_io.hh"
+#include "gengine/core/file_io.hh"
 
 namespace ge::assets {
     namespace {
@@ -27,7 +27,7 @@ namespace ge::assets {
 
     Result<Guid> read_meta(const std::filesystem::path& source) {
         const auto path = meta_path(source);
-        auto text = detail::read_text(path);
+        auto text = read_text(path);
         if (!text) {
             return std::unexpected(std::move(text.error()));
         }
@@ -49,7 +49,7 @@ namespace ge::assets {
         }
         const Guid guid = Guid::generate();
         const std::string text = std::string{kPrefix} + to_string(guid) + "\n";
-        if (auto written = detail::write_file(meta_path(source), std::as_bytes(std::span{text.data(), text.size()}));
+        if (auto written = write_file(meta_path(source), std::as_bytes(std::span{text.data(), text.size()}));
             !written) {
             return std::unexpected(std::move(written.error()));
         }

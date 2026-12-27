@@ -1,9 +1,10 @@
-#include "file_io.hh"
+#include "gengine/core/file_io.hh"
 
 #include <fstream>
 #include <system_error>
+#include <utility>
 
-namespace ge::assets::detail {
+namespace ge {
     Result<std::vector<std::byte>> read_file(const std::filesystem::path& path) {
         std::error_code ec;
         const auto status = std::filesystem::status(path, ec);
@@ -56,4 +57,4 @@ namespace ge::assets::detail {
         }
         return {};
     }
-}  // namespace ge::assets::detail
+}  // namespace ge

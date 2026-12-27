@@ -10,6 +10,7 @@ ge_add_module(core
         src/math/bounds.cc
         src/math/transform.cc
         src/guid.cc
+        src/file_io.cc
         src/reflect.cc
         src/field_value.cc
     PUBLIC_DEPS
@@ -33,6 +34,7 @@ ge_add_module_tests(core
         tests/test_math_bounds.cc
         tests/test_math_transform.cc
         tests/test_guid.cc
+        tests/test_file_io.cc
         tests/test_reflect.cc
         tests/test_field_value.cc
         tests/test_profile.cc

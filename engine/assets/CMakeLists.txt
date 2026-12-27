@@ -5,7 +5,7 @@ ge_add_module(assets
         src/meta.cc
         src/manifest.cc
         src/loader.cc
-        src/file_io.cc
+        src/scene_text.cc
     PUBLIC_DEPS gengine::core
 )
 
@@ -14,4 +14,5 @@ ge_add_module_tests(assets
         tests/test_formats.cc
         tests/test_meta.cc
         tests/test_loader.cc
+        tests/test_scene_text.cc
 )

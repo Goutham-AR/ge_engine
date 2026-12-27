@@ -5,9 +5,11 @@
 #include <fstream>
 #include <map>
 #include <system_error>
+#include <utility>
 
 #include "gengine/assets/manifest.hh"
 #include "gengine/assets/meta.hh"
+#include "gengine/core/file_io.hh"
 #include "gltf_import.hh"
 #include "png_import.hh"
 
@@ -145,8 +147,10 @@ namespace ge::cooker {
         }
 
         const std::string text = assets::write_manifest(std::move(manifest));
-        if (!write_bytes(output / assets::kManifestFile, std::as_bytes(std::span{text.data(), text.size()}))) {
-            report.errors.push_back(std::format("{}: cannot write manifest", output.string()));
+        if (auto written =
+                write_file(output / assets::kManifestFile, std::as_bytes(std::span{text.data(), text.size()}));
+            !written) {
+            report.errors.push_back(std::move(written.error().message));
         }
         return report;
     }

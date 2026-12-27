@@ -4,7 +4,7 @@
 #include <string>
 #include <utility>
 
-#include "file_io.hh"
+#include "gengine/core/file_io.hh"
 
 namespace ge::assets {
     namespace {
@@ -22,7 +22,7 @@ namespace ge::assets {
         : directory_(std::move(directory)), entries_(std::move(entries)) {}
 
     Result<AssetLoader> AssetLoader::open(std::filesystem::path cooked_dir) {
-        auto text = detail::read_text(cooked_dir / kManifestFile);
+        auto text = read_text(cooked_dir / kManifestFile);
         if (!text) {
             return std::unexpected(std::move(text.error()));
         }
@@ -34,7 +34,7 @@ namespace ge::assets {
     }
 
     Result<std::vector<std::byte>> AssetLoader::read(const Guid& guid, AssetType type) const {
-        return detail::read_file(directory_ / (to_string(guid) + "." + std::string{extension(type)}));
+        return read_file(directory_ / (to_string(guid) + "." + std::string{extension(type)}));
     }
 
     Result<MeshData> AssetLoader::load_mesh(const Guid& guid) const {

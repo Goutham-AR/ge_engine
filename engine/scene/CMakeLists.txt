@@ -7,6 +7,7 @@ ge_add_module(scene
         src/component_registry.cc
         src/hierarchy.cc
         src/instantiate.cc
+        src/scene_text_io.cc
     PUBLIC_DEPS gengine::assets gengine::core
 )
 
@@ -16,4 +17,5 @@ ge_add_module_tests(scene
         tests/test_component_registry.cc
         tests/test_hierarchy.cc
         tests/test_instantiate.cc
+        tests/test_scene_text_io.cc
 )

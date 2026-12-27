@@ -9,6 +9,7 @@
 #include "gengine/core/math/mat4.hh"
 #include "gengine/core/math/quat.hh"
 #include "gengine/core/math/vec.hh"
+#include "gengine/core/types.hh"
 #include "gengine/scene/entity.hh"
 
 namespace ge::scene {
@@ -25,6 +26,12 @@ namespace ge::scene {
 
     struct Parent {
         Entity entity;
+    };
+
+    // Identifies an entity in scene files, where entity handles would change on every run. Assigned by
+    // assign_persistent_ids; not registered, so editors do not show it.
+    struct PersistentId {
+        u64 value = 0;  // 0: not assigned yet
     };
 
     // Written by update_world_transforms; read by render extraction.
