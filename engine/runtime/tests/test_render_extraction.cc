@@ -77,3 +77,17 @@ TEST_CASE("a mesh entity without a WorldTransform yet is not drawn") {
     REQUIRE(runtime::extract_render_world(world, 1.0f, out));
     CHECK(out.objects.size() == 1);
 }
+
+TEST_CASE("objects are extracted without a camera and the view is left alone") {
+    World world;
+    world.add<MeshRenderer>(spawn(world, {1, 2, 3}), Guid{1, 1});
+    update_world_transforms(world);
+    renderer::RenderWorld out;
+    out.view = translation({0, 0, -7});
+    out.objects.resize(3);  // stale data from a previous frame
+    runtime::extract_render_objects(world, out);
+    REQUIRE(out.objects.size() == 1);
+    CHECK(out.objects[0].mesh == Guid{1, 1});
+    CHECK(approx_equal(out.objects[0].world, translation({1, 2, 3})));
+    CHECK(approx_equal(out.view, translation({0, 0, -7})));
+}

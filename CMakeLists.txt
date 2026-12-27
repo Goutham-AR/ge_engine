@@ -23,6 +23,7 @@ include(cmake/GeModule.cmake)
 include(cmake/Tooling.cmake)
 include(cmake/Vulkan.cmake)
 include(cmake/Shaders.cmake)
+include(cmake/CookAssets.cmake)
 
 if(GE_BUILD_TESTS)
     enable_testing()

@@ -24,11 +24,16 @@ namespace ge::runtime {
         }
         out.view = *view;
         out.projection = perspective_reverse_z(camera->fov_y_radians, aspect, camera->z_near, camera->z_far);
+        extract_render_objects(world, out);
+        return true;
+    }
+
+    void extract_render_objects(const scene::World& world, renderer::RenderWorld& out) {
+        out.objects.clear();
         world.each<scene::WorldTransform, scene::MeshRenderer>(
             [&](scene::Entity, const scene::WorldTransform& t, const scene::MeshRenderer& m) {
                 out.objects.push_back(renderer::RenderObject{
                     .world = t.matrix, .mesh = m.mesh, .texture = m.texture, .base_color = m.base_color});
             });
-        return true;
     }
 }  // namespace ge::runtime

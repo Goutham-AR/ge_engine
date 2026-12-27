@@ -37,9 +37,14 @@ namespace ge::editor {
         // Call once per frame after Window::poll_events() and before ImGui::NewFrame().
         void new_frame(double dt);
 
+        // Hides the cursor and lets it move without bounds, for camera look. Meanwhile ImGui sees the mouse stay where
+        // it was, so other panels do not react to it.
+        void set_mouse_captured(bool captured);
+
     private:
         Window& window_;
         ImGuiInput input_;
+        bool mouse_captured_ = false;
         std::string clipboard_;  // keeps the text alive that ImGui reads after the callback returns
     };
 }  // namespace ge::editor

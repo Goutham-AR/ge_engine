@@ -339,8 +339,16 @@ namespace ge::editor {
         set_display(io, window_.window_size(), window_.framebuffer_size());
         io.DeltaTime = dt > 0.0 ? static_cast<float>(dt) : 1.0f / 60.0f;  // ImGui requires a positive step
         for (const WindowEvent& event : window_.events()) {
+            if (mouse_captured_ && std::holds_alternative<MouseMoveEvent>(event)) {
+                continue;
+            }
             input_.feed(io, event);
         }
         window_.set_cursor(to_cursor_shape(ImGui::GetMouseCursor()));
+    }
+
+    void ImGuiPlatform::set_mouse_captured(bool captured) {
+        mouse_captured_ = captured;
+        window_.set_cursor_captured(captured);
     }
 }  // namespace ge::editor

@@ -102,3 +102,39 @@ TEST_CASE("sync reports a missing cooked asset as NotFound naming the guid") {
     CHECK(result.error().code == ErrorCode::NotFound);
     CHECK(result.error().message.find(to_string(missing)) != std::string::npos);
 }
+
+TEST_CASE("one missing asset does not stop the others and is reported once") {
+    Fixture f;
+    scene::World world;
+    const Guid missing{0xdead, 0xbeef};
+    world.add<scene::MeshRenderer>(world.create(), missing);
+    world.add<scene::MeshRenderer>(world.create(), missing);
+    world.add<scene::MeshRenderer>(world.create(), kMesh, kTexture);
+
+    runtime::RenderAssetSync sync;
+    const auto first = sync.update(world, *f.loader, *f.renderer);
+    CHECK(first.uploaded == 2);
+    REQUIRE(first.failures.size() == 1);
+    CHECK(first.failures[0].guid == missing);
+    CHECK(first.failures[0].error.code == ErrorCode::NotFound);
+    CHECK(f.renderer->has_mesh(kMesh));
+    CHECK(f.renderer->has_texture(kTexture));
+
+    const auto second = sync.update(world, *f.loader, *f.renderer);
+    CHECK(second.uploaded == 0);
+    CHECK(second.failures.empty());
+
+    sync.reset();
+    CHECK(sync.update(world, *f.loader, *f.renderer).failures.size() == 1);
+}
+
+TEST_CASE("a texture used as a mesh by mistake still loads as a texture") {
+    Fixture f;
+    scene::World world;
+    world.add<scene::MeshRenderer>(world.create(), kTexture, kTexture);
+    runtime::RenderAssetSync sync;
+    const auto report = sync.update(world, *f.loader, *f.renderer);
+    CHECK(report.failures.size() == 1);
+    CHECK(report.uploaded == 1);
+    CHECK(f.renderer->has_texture(kTexture));
+}
