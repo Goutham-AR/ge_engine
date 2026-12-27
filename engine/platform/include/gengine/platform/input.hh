@@ -2,32 +2,11 @@
 
 #include <array>
 #include <cstddef>
-#include <cstdint>
+
+#include "gengine/platform/key.hh"
+#include "gengine/platform/window_event.hh"
 
 namespace ge {
-    // Values intentionally match GLFW's key codes so the platform layer can cast directly,
-    // without GLFW's headers ever appearing in engine-facing code (see window.cc static_asserts).
-    enum class Key : std::int16_t {
-        Unknown = -1,
-        Space = 32,
-        A = 65,
-        B = 66,
-        D = 68,
-        E = 69,
-        G = 71,
-        Q = 81,
-        R = 82,
-        S = 83,
-        W = 87,
-        Escape = 256,
-        Right = 262,
-        Left = 263,
-        Down = 264,
-        Up = 265,
-    };
-
-    enum class MouseButton : std::uint8_t { Left = 0, Right = 1, Middle = 2 };
-
     namespace detail {
         // Down/pressed/released flags for N buttons. Out-of-range indices are ignored.
         template <std::size_t N>
@@ -69,6 +48,8 @@ namespace ge {
         // Call once per frame BEFORE pumping window events: clears the pressed/released edges.
         void begin_frame();
 
+        // Key, button and move events change the state; the others are ignored.
+        void apply(const WindowEvent& event);
         void set_key(Key key, bool down);
         void set_mouse_button(MouseButton button, bool down);
         void set_mouse_position(double x, double y);

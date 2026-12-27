@@ -5,26 +5,6 @@
 
 #include "gengine/core/log.hh"
 
-// Our Key enum copies GLFW's numbering. Prove it at compile time instead of trusting it.
-static_assert(static_cast<int>(ge::Key::Space) == GLFW_KEY_SPACE);
-static_assert(static_cast<int>(ge::Key::A) == GLFW_KEY_A);
-static_assert(static_cast<int>(ge::Key::B) == GLFW_KEY_B);
-static_assert(static_cast<int>(ge::Key::D) == GLFW_KEY_D);
-static_assert(static_cast<int>(ge::Key::E) == GLFW_KEY_E);
-static_assert(static_cast<int>(ge::Key::G) == GLFW_KEY_G);
-static_assert(static_cast<int>(ge::Key::Q) == GLFW_KEY_Q);
-static_assert(static_cast<int>(ge::Key::R) == GLFW_KEY_R);
-static_assert(static_cast<int>(ge::Key::S) == GLFW_KEY_S);
-static_assert(static_cast<int>(ge::Key::W) == GLFW_KEY_W);
-static_assert(static_cast<int>(ge::Key::Escape) == GLFW_KEY_ESCAPE);
-static_assert(static_cast<int>(ge::Key::Right) == GLFW_KEY_RIGHT);
-static_assert(static_cast<int>(ge::Key::Left) == GLFW_KEY_LEFT);
-static_assert(static_cast<int>(ge::Key::Down) == GLFW_KEY_DOWN);
-static_assert(static_cast<int>(ge::Key::Up) == GLFW_KEY_UP);
-static_assert(static_cast<int>(ge::MouseButton::Left) == GLFW_MOUSE_BUTTON_LEFT);
-static_assert(static_cast<int>(ge::MouseButton::Right) == GLFW_MOUSE_BUTTON_RIGHT);
-static_assert(static_cast<int>(ge::MouseButton::Middle) == GLFW_MOUSE_BUTTON_MIDDLE);
-
 namespace ge {
     namespace detail {
         void release_metal_layer(void* layer);  // window_metal.mm
@@ -35,7 +15,34 @@ namespace ge {
         int g_window_count = 0;
 
         void glfw_error_callback(int code, const char* description) {
+            if (code == GLFW_FORMAT_UNAVAILABLE) {
+                return;  // pasting while the clipboard holds no text is not an error
+            }
             Log::error("GLFW error {}: {}", code, description);
+        }
+
+        int glfw_cursor_shape(CursorShape shape) {
+            switch (shape) {
+                case CursorShape::Arrow:
+                    return GLFW_ARROW_CURSOR;
+                case CursorShape::TextInput:
+                    return GLFW_IBEAM_CURSOR;
+                case CursorShape::ResizeAll:
+                    return GLFW_RESIZE_ALL_CURSOR;
+                case CursorShape::ResizeNS:
+                    return GLFW_RESIZE_NS_CURSOR;
+                case CursorShape::ResizeEW:
+                    return GLFW_RESIZE_EW_CURSOR;
+                case CursorShape::ResizeNESW:
+                    return GLFW_RESIZE_NESW_CURSOR;
+                case CursorShape::ResizeNWSE:
+                    return GLFW_RESIZE_NWSE_CURSOR;
+                case CursorShape::Hand:
+                    return GLFW_POINTING_HAND_CURSOR;
+                case CursorShape::NotAllowed:
+                    return GLFW_NOT_ALLOWED_CURSOR;
+            }
+            return GLFW_ARROW_CURSOR;
         }
     }  // namespace
 
@@ -78,17 +85,33 @@ namespace ge {
         glfwSetKeyCallback(handle, [](GLFWwindow* w, int key, int, int action, int) {
             auto* self = static_cast<Window*>(glfwGetWindowUserPointer(w));
             if (action == GLFW_REPEAT) return;  // we track held state ourselves
-            self->input_.set_key(static_cast<Key>(key), action == GLFW_PRESS);
+            self->pending_events_.emplace_back(KeyEvent{.key = static_cast<Key>(key), .down = action == GLFW_PRESS});
+        });
+
+        glfwSetCharCallback(handle, [](GLFWwindow* w, unsigned int codepoint) {
+            auto* self = static_cast<Window*>(glfwGetWindowUserPointer(w));
+            self->pending_events_.emplace_back(TextEvent{.codepoint = codepoint});
         });
 
         glfwSetMouseButtonCallback(handle, [](GLFWwindow* w, int button, int action, int) {
             auto* self = static_cast<Window*>(glfwGetWindowUserPointer(w));
-            self->input_.set_mouse_button(static_cast<MouseButton>(button), action == GLFW_PRESS);
+            self->pending_events_.emplace_back(
+                MouseButtonEvent{.button = static_cast<MouseButton>(button), .down = action == GLFW_PRESS});
         });
 
         glfwSetCursorPosCallback(handle, [](GLFWwindow* w, double x, double y) {
             auto* self = static_cast<Window*>(glfwGetWindowUserPointer(w));
-            self->input_.set_mouse_position(x, y);
+            self->pending_events_.emplace_back(MouseMoveEvent{.x = x, .y = y});
+        });
+
+        glfwSetScrollCallback(handle, [](GLFWwindow* w, double x, double y) {
+            auto* self = static_cast<Window*>(glfwGetWindowUserPointer(w));
+            self->pending_events_.emplace_back(ScrollEvent{.x = x, .y = y});
+        });
+
+        glfwSetWindowFocusCallback(handle, [](GLFWwindow* w, int focused) {
+            auto* self = static_cast<Window*>(glfwGetWindowUserPointer(w));
+            self->pending_events_.emplace_back(FocusEvent{.focused = focused == GLFW_TRUE});
         });
 
         glfwSetFramebufferSizeCallback(handle, [](GLFWwindow* w, int width, int height) {
@@ -104,6 +127,9 @@ namespace ge {
     Window::~Window() {
         detail::release_metal_layer(metal_layer_);
         if (handle_ != nullptr) {
+            for (GLFWcursor* cursor : cursors_) {
+                glfwDestroyCursor(cursor);
+            }
             glfwDestroyWindow(handle_);
             --g_window_count;
             if (g_window_count == 0) {
@@ -116,9 +142,16 @@ namespace ge {
 
     void Window::request_close() { glfwSetWindowShouldClose(handle_, GLFW_TRUE); }
 
+    void Window::cancel_close() { glfwSetWindowShouldClose(handle_, GLFW_FALSE); }
+
     void Window::poll_events() {
-        input_.begin_frame();
         glfwPollEvents();
+        events_.clear();
+        std::swap(events_, pending_events_);
+        input_.begin_frame();
+        for (const WindowEvent& event : events_) {
+            input_.apply(event);
+        }
     }
 
     void Window::set_title(const std::string& title) { glfwSetWindowTitle(handle_, title.c_str()); }
@@ -129,4 +162,34 @@ namespace ge {
         glfwGetFramebufferSize(handle_, &width, &height);
         return {width, height};
     }
+
+    WindowSize Window::window_size() const {
+        int width = 0;
+        int height = 0;
+        glfwGetWindowSize(handle_, &width, &height);
+        return {width, height};
+    }
+
+    void Window::set_cursor(CursorShape shape) {
+        if (shape == cursor_shape_) {
+            return;
+        }
+        cursor_shape_ = shape;
+        GLFWcursor*& cursor = cursors_.at(static_cast<std::size_t>(shape));
+        if (cursor == nullptr) {
+            cursor = glfwCreateStandardCursor(glfw_cursor_shape(shape));
+        }
+        glfwSetCursor(handle_, cursor);  // null (the OS lacks this shape) shows the arrow
+    }
+
+    void Window::set_cursor_captured(bool captured) {
+        glfwSetInputMode(handle_, GLFW_CURSOR, captured ? GLFW_CURSOR_DISABLED : GLFW_CURSOR_NORMAL);
+    }
+
+    std::string Window::clipboard_text() const {
+        const char* text = glfwGetClipboardString(handle_);
+        return text != nullptr ? text : "";
+    }
+
+    void Window::set_clipboard_text(const std::string& text) { glfwSetClipboardString(handle_, text.c_str()); }
 }  // namespace ge

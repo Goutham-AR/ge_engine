@@ -1,9 +1,21 @@
 #include "gengine/platform/input.hh"
 
+#include <variant>
+
 namespace ge {
     void InputState::begin_frame() {
         keys_.begin_frame();
         mouse_buttons_.begin_frame();
+    }
+
+    void InputState::apply(const WindowEvent& event) {
+        if (const auto* key = std::get_if<KeyEvent>(&event)) {
+            set_key(key->key, key->down);
+        } else if (const auto* button = std::get_if<MouseButtonEvent>(&event)) {
+            set_mouse_button(button->button, button->down);
+        } else if (const auto* move = std::get_if<MouseMoveEvent>(&event)) {
+            set_mouse_position(move->x, move->y);
+        }
     }
 
     void InputState::set_key(Key key, bool down) { keys_.set(static_cast<int>(key), down); }

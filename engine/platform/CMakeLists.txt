@@ -1,11 +1,13 @@
 # GLFW is PRIVATE on purpose: users of the platform module never see GLFW headers.
 ge_add_module(platform
     SOURCES
+        src/file_dialog_mac.mm
         src/input.cc
+        src/key_codes.cc
         src/window.cc
         src/window_metal.mm
     PUBLIC_DEPS gengine::core
-    PRIVATE_DEPS glfw "-framework Cocoa" "-framework QuartzCore"
+    PRIVATE_DEPS glfw "-framework Cocoa" "-framework QuartzCore" "-framework UniformTypeIdentifiers"
 )
 
 ge_add_module_tests(platform
@@ -19,4 +21,8 @@ ge_add_module_tests(platform
     LABELS gpu
     SOURCES
         tests/test_native_surface.cc
+        tests/test_window_services.mm
 )
+if(TARGET gengine_platform_gpu_tests)
+    target_link_libraries(gengine_platform_gpu_tests PRIVATE "-framework Cocoa")
+endif()

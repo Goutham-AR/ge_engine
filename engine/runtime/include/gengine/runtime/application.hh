@@ -24,7 +24,8 @@ namespace ge {
         Application(Application&&) = delete;
         Application& operator=(Application&&) = delete;
 
-        // Creates the window, calls on_init(), then loops until quit() or the window is closed.
+        // Creates the window, calls on_init(), then loops until quit() or the window is closed
+        // (on_close_requested() can refuse either).
         // Returns the process exit code (1 if the window or on_init() fails, without calling on_shutdown()).
         int run();
         void quit();
@@ -34,6 +35,8 @@ namespace ge {
         virtual void on_fixed_update(double /*dt*/) {}  // constant dt: simulation, physics
         virtual void on_update(double /*dt*/) {}        // variable dt: input, UI, camera
         virtual void on_render() {}
+        // The user closed the window or quit() was called. Return false to keep running.
+        virtual bool on_close_requested() { return true; }
         virtual void on_shutdown() {}
 
         // Only valid during run().

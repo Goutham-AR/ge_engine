@@ -33,7 +33,14 @@ namespace ge {
 
         // Started after on_init() so loading time is not counted as the first frame's dt.
         Timer frame_timer;
-        while (!window_->should_close()) {
+        while (true) {
+            if (window_->should_close()) {
+                if (on_close_requested()) {
+                    break;
+                }
+                window_->cancel_close();
+            }
+
             const double dt = frame_timer.lap();
 
             GE_PROFILE_FRAME();

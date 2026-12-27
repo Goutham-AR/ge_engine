@@ -1,17 +1,22 @@
 #pragma once
 
+#include <array>
 #include <functional>
 #include <memory>
+#include <span>
 #include <string>
 #include <utility>
+#include <vector>
 
 #include "gengine/core/error.hh"
 #include "gengine/core/types.hh"
 #include "gengine/platform/input.hh"
 #include "gengine/platform/native_surface.hh"
+#include "gengine/platform/window_event.hh"
 
 // Forward declaration: the GLFW header is only included inside engine/platform/src/.
 struct GLFWwindow;
+struct GLFWcursor;
 
 namespace ge {
     struct WindowConfig {
@@ -24,6 +29,23 @@ namespace ge {
     struct FramebufferSize {
         i32 width;
         i32 height;
+    };
+
+    struct WindowSize {
+        i32 width;
+        i32 height;
+    };
+
+    enum class CursorShape : u8 {
+        Arrow,
+        TextInput,
+        ResizeAll,
+        ResizeNS,
+        ResizeEW,
+        ResizeNESW,
+        ResizeNWSE,
+        Hand,
+        NotAllowed
     };
 
     // Owns an OS window with no graphics context attached (graphics APIs create their own surface).
@@ -43,14 +65,28 @@ namespace ge {
 
         [[nodiscard]] bool should_close() const;
         void request_close();
+        void cancel_close();  // withdraws a close request made by the user or by request_close()
 
-        // Clears last frame's input edges, then pumps OS events (updating input() and firing callbacks).
+        // Pumps OS events (firing callbacks), then updates events() and input() for this frame.
         void poll_events();
+
+        // Everything that happened since the previous poll_events(), oldest first. Valid until the next one.
+        [[nodiscard]] std::span<const WindowEvent> events() const { return events_; }
 
         void set_title(const std::string& title);
 
         // In pixels (differs from the window size on Retina displays).
         [[nodiscard]] FramebufferSize framebuffer_size() const;
+        // In points, the unit of mouse positions.
+        [[nodiscard]] WindowSize window_size() const;
+
+        void set_cursor(CursorShape shape);
+        // Hides the cursor and lets it move without bounds, for camera look. Releasing it restores its position.
+        void set_cursor_captured(bool captured);
+
+        // Empty if the clipboard holds no text.
+        [[nodiscard]] std::string clipboard_text() const;
+        void set_clipboard_text(const std::string& text);
 
         [[nodiscard]] const InputState& input() const { return input_; }
 
@@ -65,8 +101,12 @@ namespace ge {
         Window() = default;
 
         GLFWwindow* handle_ = nullptr;
-        void* metal_layer_ = nullptr;  // Retained CAMetalLayer*, released in the destructor.
+        void* metal_layer_ = nullptr;              // Retained CAMetalLayer*, released in the destructor.
+        std::vector<WindowEvent> pending_events_;  // Filled by GLFW callbacks, which can also fire between polls.
+        std::vector<WindowEvent> events_;
         InputState input_;
+        std::array<GLFWcursor*, 9> cursors_{};  // Indexed by CursorShape, created on first use.
+        CursorShape cursor_shape_ = CursorShape::Arrow;
         ResizeCallback resize_callback_;
     };
 }  // namespace ge

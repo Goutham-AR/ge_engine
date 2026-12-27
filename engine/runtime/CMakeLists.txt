@@ -16,6 +16,7 @@ ge_add_module_tests(runtime
     SUFFIX gpu
     LABELS gpu
     SOURCES
+        tests/test_application_close.cc
         tests/test_render_assets.cc
 )
 if(TARGET gengine_runtime_gpu_tests)

@@ -1,6 +1,7 @@
 #include <doctest/doctest.h>
 
 #include "gengine/platform/input.hh"
+#include "gengine/platform/window_event.hh"
 
 TEST_CASE("a key press is 'down' and 'pressed' for the frame it happened") {
     ge::InputState input;
@@ -65,4 +66,31 @@ TEST_CASE("mouse buttons and position are tracked") {
     input.begin_frame();
     CHECK(input.is_down(ge::MouseButton::Left));
     CHECK_FALSE(input.was_pressed(ge::MouseButton::Left));
+}
+
+TEST_CASE("events update the input state") {
+    ge::InputState input;
+    input.apply(ge::KeyEvent{.key = ge::Key::W, .down = true});
+    input.apply(ge::MouseMoveEvent{.x = 12.5, .y = 34.0});
+    input.apply(ge::MouseButtonEvent{.button = ge::MouseButton::Right, .down = true});
+
+    CHECK(input.was_pressed(ge::Key::W));
+    CHECK(input.mouse_x() == 12.5);
+    CHECK(input.mouse_y() == 34.0);
+    CHECK(input.is_down(ge::MouseButton::Right));
+
+    input.apply(ge::KeyEvent{.key = ge::Key::W, .down = false});
+    CHECK(input.was_released(ge::Key::W));
+}
+
+TEST_CASE("text, scroll and focus events leave keys and buttons alone") {
+    ge::InputState input;
+    input.apply(ge::KeyEvent{.key = ge::Key::W, .down = true});
+    input.apply(ge::TextEvent{.codepoint = U'w'});
+    input.apply(ge::ScrollEvent{.x = 0.0, .y = 3.0});
+    input.apply(ge::FocusEvent{.focused = false});
+
+    CHECK(input.is_down(ge::Key::W));
+    CHECK_FALSE(input.is_down(ge::MouseButton::Left));
+    CHECK(input.mouse_y() == 0.0);
 }
