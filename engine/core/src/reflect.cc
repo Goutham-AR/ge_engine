@@ -46,11 +46,13 @@ namespace ge {
             return it == entries.end() ? nullptr : it->info.get();
         }
 
-        void add_field(TypeInfo& type, std::string_view name, FieldKind kind, std::size_t offset) {
+        void add_field(TypeInfo& type, std::string_view name, FieldKind kind, std::size_t offset,
+                       std::string_view hint) {
             if (type.find_field(name) != nullptr) {
                 return;
             }
-            type.fields.push_back(FieldInfo{.name = std::string{name}, .kind = kind, .offset = offset});
+            type.fields.push_back(
+                FieldInfo{.name = std::string{name}, .kind = kind, .offset = offset, .hint = std::string{hint}});
         }
     }  // namespace detail
 

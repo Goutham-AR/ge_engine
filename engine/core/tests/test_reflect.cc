@@ -84,6 +84,16 @@ TEST_CASE("registering a type twice keeps one entry") {
     CHECK(type_info<Probe>()->fields.size() == before);
 }
 
+TEST_CASE("a field keeps its hint") {
+    struct Hinted {
+        f32 angle = 0.0f;
+        f32 plain = 0.0f;
+    };
+    reflect<Hinted>("Hinted").field("angle", &Hinted::angle, "radians").field("plain", &Hinted::plain);
+    CHECK(type_info<Hinted>()->find_field("angle")->hint == "radians");
+    CHECK(type_info<Hinted>()->find_field("plain")->hint.empty());
+}
+
 TEST_CASE("unregistered type has no info") {
     CHECK(type_info<Unregistered>() == nullptr);
     CHECK(find_type("Unregistered") == nullptr);

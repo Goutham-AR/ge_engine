@@ -1,20 +1,20 @@
 #include "gengine/scene/components.hh"
 
-#include "gengine/core/reflect.hh"
+#include "gengine/scene/component_registry.hh"
 
 namespace ge::scene {
     void register_components() {
-        reflect<Name>("Name").field("value", &Name::value);
-        reflect<Transform>("Transform")
+        register_component<Name>("Name", {.removable = false}).field("value", &Name::value);
+        register_component<Transform>("Transform", {.removable = false})
             .field("translation", &Transform::translation)
             .field("rotation", &Transform::rotation)
             .field("scale", &Transform::scale);
-        reflect<MeshRenderer>("MeshRenderer")
-            .field("mesh", &MeshRenderer::mesh)
-            .field("texture", &MeshRenderer::texture)
-            .field("base_color", &MeshRenderer::base_color);
-        reflect<Camera>("Camera")
-            .field("fov_y_radians", &Camera::fov_y_radians)
+        register_component<MeshRenderer>("MeshRenderer")
+            .field("mesh", &MeshRenderer::mesh, "asset:mesh")
+            .field("texture", &MeshRenderer::texture, "asset:texture")
+            .field("base_color", &MeshRenderer::base_color, "color");
+        register_component<Camera>("Camera")
+            .field("fov_y_radians", &Camera::fov_y_radians, "radians")
             .field("z_near", &Camera::z_near)
             .field("z_far", &Camera::z_far);
     }

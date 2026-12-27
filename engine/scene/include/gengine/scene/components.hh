@@ -44,7 +44,7 @@ namespace ge::scene {
         f32 z_far = 1000.0f;
     };
 
-    // Reflects Name, Transform, MeshRenderer and Camera. Parent and WorldTransform are not reflected:
-    // FieldKind has no Entity or Mat4 (deliberate in M4a). Idempotent.
+    // Registers Name, Transform, MeshRenderer and Camera (see component_registry.hh). Parent and WorldTransform are not
+    // registered: the hierarchy handles parents, and WorldTransform is always computed. Idempotent.
     void register_components();
 }  // namespace ge::scene

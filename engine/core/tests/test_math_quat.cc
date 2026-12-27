@@ -56,3 +56,47 @@ TEST_CASE("inverse undoes rotation and zero normalizes to identity") {
     CHECK(approx_equal(normalize(Quat{0, 0, 0, 0}), Quat::identity()));
     CHECK(approx_equal(inverse(Quat{0, 0, 0, 0}), Quat::identity()));
 }
+
+TEST_CASE("degrees undoes radians") { CHECK(approx_equal(degrees(radians(37.5f)), 37.5f)); }
+
+TEST_CASE("euler angles are pitch about X, yaw about Y and roll about Z, applied roll first") {
+    CHECK(approx_equal(from_euler({0.5f, 0, 0}), from_axis_angle({1, 0, 0}, 0.5f)));
+    CHECK(approx_equal(from_euler({0, 0.5f, 0}), from_axis_angle({0, 1, 0}, 0.5f)));
+    CHECK(approx_equal(from_euler({0, 0, 0.5f}), from_axis_angle({0, 0, 1}, 0.5f)));
+    const Quat expected =
+        from_axis_angle({0, 1, 0}, 0.4f) * from_axis_angle({1, 0, 0}, 0.3f) * from_axis_angle({0, 0, 1}, 0.2f);
+    CHECK(approx_equal(from_euler({0.3f, 0.4f, 0.2f}), expected));
+}
+
+TEST_CASE("euler angles round-trip") {
+    for (const f32 pitch : {-89.0f, -30.0f, 0.0f, 45.0f, 89.0f}) {
+        for (const f32 yaw : {-170.0f, 0.0f, 90.0f}) {
+            for (const f32 roll : {-60.0f, 0.0f, 30.0f}) {
+                CAPTURE(pitch);
+                CAPTURE(yaw);
+                CAPTURE(roll);
+                const Quat q = from_euler({radians(pitch), radians(yaw), radians(roll)});
+                const Vec3 angles = to_euler(q);
+                CHECK(approx_equal(from_euler(angles), q, 1e-4f));
+                CHECK(approx_equal(angles, Vec3{radians(pitch), radians(yaw), radians(roll)}, 1e-3f));
+            }
+        }
+    }
+}
+
+TEST_CASE("looking straight up and down still gives the same rotation") {
+    for (const f32 pitch : {-90.0f, -89.99f, 89.99f, 90.0f}) {
+        CAPTURE(pitch);
+        const Quat q = from_euler({radians(pitch), radians(30.0f), radians(20.0f)});
+        const Vec3 angles = to_euler(q);
+        CHECK(approx_equal(from_euler(angles), q, 1e-4f));
+        CHECK(approx_equal(angles.x, radians(pitch), 1e-3f));
+    }
+    CHECK(to_euler(from_euler({radians(90.0f), radians(30.0f), radians(20.0f)})).z == 0.0f);
+}
+
+TEST_CASE("euler angles ignore the quaternion's length") {
+    const Quat q = from_euler({0.3f, 0.4f, 0.2f});
+    CHECK(approx_equal(to_euler(Quat{q.x * 3, q.y * 3, q.z * 3, q.w * 3}), Vec3{0.3f, 0.4f, 0.2f}, 1e-4f));
+    CHECK(approx_equal(to_euler(Quat{0, 0, 0, 0}), Vec3{0, 0, 0}));
+}

@@ -46,6 +46,8 @@ namespace ge {
         std::string name;
         FieldKind kind = FieldKind::F32;
         std::size_t offset = 0;
+        // How an editor should show the field: "", "radians", "color", "asset:mesh" or "asset:texture".
+        std::string hint;
     };
 
     struct TypeInfo {
@@ -68,7 +70,8 @@ namespace ge {
         TypeInfo* register_type(const void* key, std::string_view name, std::size_t size);
         const TypeInfo* lookup_type(const void* key);
         // Appends a field unless one with that name already exists.
-        void add_field(TypeInfo& type, std::string_view name, FieldKind kind, std::size_t offset);
+        void add_field(TypeInfo& type, std::string_view name, FieldKind kind, std::size_t offset,
+                       std::string_view hint);
     }  // namespace detail
 
     template <typename T>
@@ -77,12 +80,12 @@ namespace ge {
         explicit TypeBuilder(TypeInfo& info) : info_(&info) {}
 
         template <typename M>
-        TypeBuilder& field(std::string_view name, M T::* member) {
+        TypeBuilder& field(std::string_view name, M T::* member, std::string_view hint = {}) {
             static_assert(std::is_default_constructible_v<T>, "reflected types must be default-constructible");
             const T probe{};
             const auto* base = reinterpret_cast<const std::byte*>(&probe);
             const auto* at = reinterpret_cast<const std::byte*>(&(probe.*member));
-            detail::add_field(*info_, name, field_kind_of<M>(), static_cast<std::size_t>(at - base));
+            detail::add_field(*info_, name, field_kind_of<M>(), static_cast<std::size_t>(at - base), hint);
             return *this;
         }
 

@@ -15,6 +15,9 @@ namespace ge {
         f32 w = 1.0f;
 
         static constexpr Quat identity() { return Quat{0.0f, 0.0f, 0.0f, 1.0f}; }
+
+        // Exact, component by component; approx_equal also treats q and -q as equal.
+        friend constexpr bool operator==(const Quat& a, const Quat& b) = default;
     };
 
     constexpr Quat operator*(const Quat& a, const Quat& b) {
@@ -37,6 +40,12 @@ namespace ge {
 
     // Zero axis yields identity.
     Quat from_axis_angle(Vec3 axis, f32 radians);
+    // Euler angles in radians: x = pitch (about X), y = yaw (about Y), z = roll (about Z), combined as
+    // yaw * pitch * roll, so roll is applied first.
+    Quat from_euler(Vec3 radians);
+    // The inverse of from_euler. q need not be unit length. Pitch is within ±90 degrees; exactly there, yaw and roll
+    // turn about the same axis, so roll is returned as 0.
+    Vec3 to_euler(Quat q);
     // Zero quaternion yields identity.
     Quat normalize(Quat q);
     // conjugate / dot(q, q); zero quaternion yields identity.
