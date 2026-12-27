@@ -10,7 +10,6 @@
 #include "gengine/rhi/types.hh"
 
 namespace ge::rhi::vulkan {
-    inline constexpr u32 kNoBindlessIndex = ~0u;
 
     struct VulkanBuffer {
         VkBuffer buffer = VK_NULL_HANDLE;

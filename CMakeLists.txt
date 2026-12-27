@@ -16,6 +16,7 @@ option(GE_BUILD_TESTS "Build unit tests" ON)
 option(GE_ENABLE_PROFILING "Enable Tracy profiling instrumentation" ON)
 option(GE_BUILD_SANDBOX "Build sandbox demos" ON)
 option(GE_BUILD_TOOLS "Build developer tools" ON)
+option(GE_BUILD_EDITOR "Build the editor (needs GE_BUILD_TOOLS)" ON)
 
 include(cmake/CompilerSettings.cmake)
 include(cmake/GeModule.cmake)
@@ -32,6 +33,13 @@ add_subdirectory(engine)
 
 if(GE_BUILD_TOOLS)
     add_subdirectory(tools)
+endif()
+
+if(GE_BUILD_EDITOR)
+    if(NOT GE_BUILD_TOOLS)
+        message(FATAL_ERROR "GE_BUILD_EDITOR needs GE_BUILD_TOOLS: the editor's assets are cooked at build time")
+    endif()
+    add_subdirectory(editor)
 endif()
 
 if(GE_BUILD_SANDBOX)

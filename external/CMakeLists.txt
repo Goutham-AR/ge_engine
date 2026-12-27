@@ -69,3 +69,19 @@ target_compile_options(ge_stb_image PRIVATE -w)
 add_library(ge_stb_image_write STATIC ${CMAKE_CURRENT_SOURCE_DIR}/ge_impl/stb_image_write_impl.c)
 target_include_directories(ge_stb_image_write SYSTEM PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/stb)
 target_compile_options(ge_stb_image_write PRIVATE -w)
+
+# --- Dear ImGui (docking branch), used only by editor/. No backends: the editor draws through the engine's RHI.
+if(GE_BUILD_EDITOR)
+    add_library(ge_imgui STATIC
+        imgui/imgui.cpp
+        imgui/imgui_demo.cpp
+        imgui/imgui_draw.cpp
+        imgui/imgui_tables.cpp
+        imgui/imgui_widgets.cpp
+        imgui/misc/cpp/imgui_stdlib.cpp)
+    target_include_directories(ge_imgui SYSTEM PUBLIC
+        ${CMAKE_CURRENT_SOURCE_DIR}/imgui
+        ${CMAKE_CURRENT_SOURCE_DIR}/imgui/misc/cpp)
+    target_compile_definitions(ge_imgui PUBLIC IMGUI_DISABLE_OBSOLETE_FUNCTIONS)
+    target_compile_options(ge_imgui PRIVATE -w)
+endif()

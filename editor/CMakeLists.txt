@@ -1,0 +1,35 @@
+# The scene editor. Only this directory links Dear ImGui.
+add_library(gengine_editor_lib STATIC
+    src/editor_app.cc
+    src/imgui_platform.cc
+    src/imgui_renderer.cc
+)
+target_include_directories(gengine_editor_lib PUBLIC src)
+target_link_libraries(gengine_editor_lib PUBLIC gengine::runtime ge_imgui PRIVATE gengine::rhi_vulkan)
+ge_target_options(gengine_editor_lib)
+
+add_executable(editor main.cc)
+target_link_libraries(editor PRIVATE gengine_editor_lib)
+ge_target_options(editor)
+ge_add_shaders(editor SOURCES ${GE_RENDERER_SHADERS} shaders/imgui.slang)
+target_compile_definitions(editor PRIVATE GE_SHADER_DIR="$<TARGET_FILE_DIR:editor>/shaders")
+
+if(GE_BUILD_TESTS)
+    add_executable(gengine_editor_tests
+        tests/test_imgui_platform.cc
+    )
+    target_link_libraries(gengine_editor_tests PRIVATE gengine_editor_lib gengine_test_main)
+    ge_target_options(gengine_editor_tests)
+    add_test(NAME gengine_editor_tests COMMAND gengine_editor_tests)
+
+    add_executable(gengine_editor_gpu_tests
+        tests/test_imgui_renderer.cc
+    )
+    target_link_libraries(gengine_editor_gpu_tests PRIVATE gengine_editor_lib gengine::rhi_vulkan gengine_test_main)
+    ge_target_options(gengine_editor_gpu_tests)
+    ge_add_shaders(gengine_editor_gpu_tests SOURCES ${GE_RENDERER_SHADERS} shaders/imgui.slang)
+    target_compile_definitions(gengine_editor_gpu_tests
+        PRIVATE GE_TEST_SHADER_DIR="$<TARGET_FILE_DIR:gengine_editor_gpu_tests>/shaders")
+    add_test(NAME gengine_editor_gpu_tests COMMAND gengine_editor_gpu_tests)
+    set_tests_properties(gengine_editor_gpu_tests PROPERTIES LABELS gpu)
+endif()

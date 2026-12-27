@@ -12,6 +12,9 @@
 #include "gengine/rhi/types.hh"
 
 namespace ge::rhi {
+    // What Device::bindless_index returns for a stale handle, or for a resource shaders cannot read.
+    inline constexpr u32 kNoBindlessIndex = ~0U;
+
     struct DeviceDesc {
 #ifdef NDEBUG
         bool enable_validation = false;
@@ -61,7 +64,8 @@ namespace ge::rhi {
         virtual bool destroy(SamplerHandle sampler) = 0;
         virtual bool destroy(PipelineHandle pipeline) = 0;
 
-        // Index into the global bindless arrays, passed to shaders via push constants.
+        // Index into the global bindless arrays, passed to shaders via push constants. kNoBindlessIndex if the
+        // handle is stale or the resource is not shader-readable.
         [[nodiscard]] virtual u32 bindless_index(BufferHandle buffer) const = 0;
         [[nodiscard]] virtual u32 bindless_index(TextureHandle texture) const = 0;
         [[nodiscard]] virtual u32 bindless_index(SamplerHandle sampler) const = 0;
