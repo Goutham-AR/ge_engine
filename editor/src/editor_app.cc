@@ -9,18 +9,21 @@
 #include <utility>
 
 #include "gengine/core/log.hh"
+#include "gengine/platform/file_dialog.hh"
 #include "gengine/rhi_vulkan/vulkan_device.hh"
 #include "gengine/runtime/render_extraction.hh"
 
 namespace ge::editor {
     namespace {
+        constexpr const char* kAppName = "g_engine editor";
+        constexpr const char* kUnsavedDialog = "Unsaved changes";
         constexpr const char* kHierarchy = "Hierarchy";
         constexpr const char* kViewport = "Viewport";
         constexpr const char* kInspector = "Inspector";
 
         ApplicationConfig make_config() {
             ApplicationConfig config;
-            config.window.title = "g_engine editor";
+            config.window.title = kAppName;
             config.window.width = 1440;
             config.window.height = 900;
             return config;
@@ -57,11 +60,11 @@ namespace ge::editor {
         }
     }  // namespace
 
-    EditorApp::EditorApp(std::filesystem::path shader_dir, std::filesystem::path assets_dir)
-        : Application(make_config()), shader_dir_(std::move(shader_dir)), assets_dir_(std::move(assets_dir)) {}
+    EditorApp::EditorApp(std::filesystem::path shader_dir, EditorOptions options)
+        : Application(make_config()), shader_dir_(std::move(shader_dir)), options_(std::move(options)) {}
 
     Result<void> EditorApp::on_init() {
-        auto loader = assets::AssetLoader::open(assets_dir_);
+        auto loader = assets::AssetLoader::open(options_.assets_dir);
         if (!loader) {
             return std::unexpected(std::move(loader.error()));
         }
@@ -92,6 +95,10 @@ namespace ge::editor {
         io.ConfigFlags |= ImGuiConfigFlags_DockingEnable;
         declare_renderer_support(io);
         platform_ = std::make_unique<ImGuiPlatform>(window());
+
+        if (options_.scene) {
+            open_scene(*options_.scene);
+        }
         return {};
     }
 
@@ -99,38 +106,256 @@ namespace ge::editor {
         for (const Error& error : edits_.apply(session_)) {
             report(error.message);
         }
+        run_file_commands();
         session_.update_transforms();
+        if (std::string title = scene_title(session_) + " - " + kAppName; title != window_title_) {
+            window().set_title(title);
+            window_title_ = std::move(title);
+        }
         platform_->new_frame(dt);
         ImGui::NewFrame();
         build_ui();
         ImGui::Render();
     }
 
+    bool EditorApp::on_close_requested() {
+        if (quitting_ || failed_) {
+            return true;
+        }
+        request(FileCommand::Quit);
+        return false;
+    }
+
+    void EditorApp::request(FileCommand command) {
+        ImGui::ClearActiveID();
+        command_ = command;
+        command_delay_ = 2;
+    }
+
+    void EditorApp::run_file_commands() {
+        if (const auto choice = std::exchange(unsaved_choice_, std::nullopt)) {
+            const bool saved = *choice == UnsavedChoice::Save && save_scene(false);
+            if (const auto action = unsaved_guard_.choose(*choice, saved)) {
+                execute(*action);
+            }
+        }
+        if (command_ && --command_delay_ <= 0) {
+            const FileCommand command = *command_;
+            command_.reset();
+            execute(command);
+        }
+    }
+
+    void EditorApp::execute(FileCommand command) {
+        const auto guarded = [&](FileAction action) {
+            delete_prompt_.cancel();  // it may be about a scene that is about to go, and only one dialog can be open
+            if (const auto now = unsaved_guard_.request(action, session_.unsaved())) {
+                execute(*now);
+            }
+        };
+        switch (command) {
+            case FileCommand::New:
+                guarded(FileAction::New);
+                break;
+            case FileCommand::Open:
+                guarded(FileAction::Open);
+                break;
+            case FileCommand::Quit:
+                guarded(FileAction::Quit);
+                break;
+            case FileCommand::Save:
+                save_scene(false);
+                break;
+            case FileCommand::SaveAs:
+                save_scene(true);
+                break;
+        }
+    }
+
+    void EditorApp::execute(FileAction action) {
+        switch (action) {
+            case FileAction::New:
+                session_.new_scene();
+                asset_sync_.reset();
+                break;
+            case FileAction::Open:
+                if (const auto path = open_file_dialog({.title = "Open a scene",
+                                                        .extension = "scene",
+                                                        .directory = session_.path().value_or("").parent_path()})) {
+                    open_scene(*path);
+                }
+                break;
+            case FileAction::Quit:
+                quitting_ = true;
+                quit();
+                break;
+        }
+    }
+
+    void EditorApp::open_scene(const std::filesystem::path& path) {
+        if (auto opened = session_.open(path); !opened) {
+            report(opened.error().message);
+            return;
+        }
+        asset_sync_.reset();
+    }
+
+    bool EditorApp::save_scene(bool ask_for_path) {
+        std::optional<std::filesystem::path> path = session_.path();
+        if (ask_for_path || !path) {
+            const std::filesystem::path current = path.value_or("Untitled.scene");
+            path = save_file_dialog({.title = "Save the scene",
+                                     .extension = "scene",
+                                     .directory = current.parent_path(),
+                                     .default_name = current.filename().string()});
+        }
+        if (!path) {
+            return false;  // cancelled
+        }
+        if (auto saved = session_.save(with_scene_extension(*path)); !saved) {
+            report(saved.error().message);
+            return false;
+        }
+        return true;
+    }
+
+    void EditorApp::build_menus() {
+        // ImGui swaps Cmd and Ctrl on macOS: this is Cmd. Cmd+Q comes from the system as a close request.
+        const auto shortcut = [&](ImGuiKeyChord keys, FileCommand command) {
+            if (ImGui::GetTopMostPopupModal() == nullptr &&
+                ImGui::Shortcut(ImGuiMod_Ctrl | keys, ImGuiInputFlags_RouteGlobal)) {
+                request(command);
+            }
+        };
+        shortcut(ImGuiKey_N, FileCommand::New);
+        shortcut(ImGuiKey_O, FileCommand::Open);
+        shortcut(ImGuiKey_S, FileCommand::Save);
+        shortcut(ImGuiMod_Shift | ImGuiKey_S, FileCommand::SaveAs);
+
+        if (!ImGui::BeginMainMenuBar()) {
+            return;
+        }
+        if (ImGui::BeginMenu("File")) {
+            const auto item = [&](const char* label, const char* keys, FileCommand command) {
+                if (ImGui::MenuItem(label, keys)) {
+                    request(command);
+                }
+            };
+            item("New", "Cmd+N", FileCommand::New);
+            item("Open...", "Cmd+O", FileCommand::Open);
+            item("Save", "Cmd+S", FileCommand::Save);
+            item("Save As...", "Cmd+Shift+S", FileCommand::SaveAs);
+            ImGui::Separator();
+            item("Quit", "Cmd+Q", FileCommand::Quit);
+            ImGui::EndMenu();
+        }
+        if (ImGui::BeginMenu("Scene")) {
+            const scene::Entity selection = session_.selection();
+            if (ImGui::MenuItem("Create Entity")) {
+                edits_.push(
+                    [selection](EditSession& s) { return s.create_entity(selection).transform([](scene::Entity) {}); });
+            }
+            if (ImGui::MenuItem("Delete", "Del", false, selection.valid())) {
+                edits_.push([this, selection](EditSession& s) { return delete_prompt_.request(s, selection); });
+            }
+            if (ImGui::BeginMenu("Add Cooked Scene")) {
+                const auto scenes = asset_choices(loader_->entries(), assets::AssetType::Scene);
+                for (const AssetChoice& choice : scenes) {
+                    if (ImGui::MenuItem(choice.label.c_str())) {
+                        edits_.push([this, picked = choice](EditSession& s) {
+                            return loader_->load_scene(picked.guid)
+                                .and_then([&](const assets::SceneData& scene) {
+                                    return s.add_cooked_scene(scene, picked.label);
+                                })
+                                .transform([](scene::Entity) {});
+                        });
+                    }
+                }
+                if (scenes.empty()) {
+                    ImGui::TextDisabled("The assets folder has no scenes");
+                }
+                ImGui::EndMenu();
+            }
+            ImGui::EndMenu();
+        }
+        if (ImGui::BeginMenu("View")) {
+            ImGui::MenuItem(kHierarchy, nullptr, &show_hierarchy_);
+            ImGui::MenuItem(kViewport, nullptr, &show_viewport_);
+            ImGui::MenuItem(kInspector, nullptr, &show_inspector_);
+            ImGui::Separator();
+            reset_layout_ |= ImGui::MenuItem("Reset Layout");
+            ImGui::EndMenu();
+        }
+        ImGui::EndMainMenuBar();
+    }
+
+    void EditorApp::build_unsaved_dialog() {
+        if (unsaved_guard_.waiting() && !unsaved_choice_ && !ImGui::IsPopupOpen(kUnsavedDialog)) {
+            ImGui::OpenPopup(kUnsavedDialog);
+        }
+        ImGui::SetNextWindowPos(ImGui::GetMainViewport()->GetCenter(), ImGuiCond_Appearing, {0.5f, 0.5f});
+        if (!ImGui::BeginPopupModal(kUnsavedDialog, nullptr, ImGuiWindowFlags_AlwaysAutoResize)) {
+            return;
+        }
+        const auto& path = session_.path();
+        ImGui::Text("Save the changes to %s?", path ? path->filename().c_str() : "this new scene");
+        const auto choose = [&](UnsavedChoice choice) {
+            unsaved_choice_ = choice;
+            ImGui::CloseCurrentPopup();
+        };
+        if (ImGui::Button("Save")) {
+            choose(UnsavedChoice::Save);
+        }
+        ImGui::SameLine();
+        if (ImGui::Button("Don't Save")) {
+            choose(UnsavedChoice::DontSave);
+        }
+        ImGui::SameLine();
+        if (ImGui::Button("Cancel") || ImGui::IsKeyPressed(ImGuiKey_Escape, false)) {
+            choose(UnsavedChoice::Cancel);
+        }
+        ImGui::EndPopup();
+    }
+
     void EditorApp::build_ui() {
+        build_menus();
         status_.draw(session_);
 
         const ImGuiID dockspace = ImGui::GetID("editor dockspace");
-        if (ImGui::DockBuilderGetNode(dockspace) == nullptr) {
-            build_default_layout(dockspace);  // first run: the layout file has no dockspace yet
+        // On the first run the layout file has no dockspace yet.
+        if (std::exchange(reset_layout_, false) || ImGui::DockBuilderGetNode(dockspace) == nullptr) {
+            build_default_layout(dockspace);
+            show_hierarchy_ = show_viewport_ = show_inspector_ = true;
         }
         ImGui::DockSpaceOverViewport(dockspace, ImGui::GetMainViewport());
 
-        if (ImGui::Begin(kHierarchy)) {
-            hierarchy_.draw(session_, edits_);
+        // The hierarchy comes before the inspector: see InspectorPanel::draw.
+        if (show_hierarchy_) {
+            if (ImGui::Begin(kHierarchy, &show_hierarchy_)) {
+                hierarchy_.draw(session_, edits_);
+            }
+            ImGui::End();
         }
-        ImGui::End();
-        if (ImGui::Begin(kInspector)) {
-            inspector_.draw(session_, edits_, loader_->entries());
+        if (show_inspector_) {
+            if (ImGui::Begin(kInspector, &show_inspector_)) {
+                inspector_.draw(session_, edits_, loader_->entries());
+            }
+            ImGui::End();
         }
-        ImGui::End();
         build_viewport_panel();
         draw_deletion(session_, edits_, delete_prompt_);
+        build_unsaved_dialog();
     }
 
     void EditorApp::build_viewport_panel() {
+        if (!show_viewport_) {
+            viewport_shown_ = false;
+            update_camera(false, ImGui::GetIO().DeltaTime);
+            return;
+        }
         ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2{0.0f, 0.0f});
         constexpr ImGuiWindowFlags kFlags = ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse;
-        viewport_shown_ = ImGui::Begin(kViewport, nullptr, kFlags);
+        viewport_shown_ = ImGui::Begin(kViewport, &show_viewport_, kFlags);
         ImGui::PopStyleVar();
         bool hovered = false;
         if (viewport_shown_) {

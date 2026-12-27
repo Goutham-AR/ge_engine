@@ -19,7 +19,9 @@
 #include "imgui_platform.hh"
 #include "imgui_renderer.hh"
 #include "inspector_panel.hh"
+#include "options.hh"
 #include "status_bar.hh"
+#include "unsaved_guard.hh"
 #include "viewport.hh"
 
 namespace ge::editor {
@@ -37,7 +39,8 @@ namespace ge::editor {
     // The editor window: creates the device and ImGui, lays out the panels and draws every frame.
     class EditorApp : public Application {
     public:
-        EditorApp(std::filesystem::path shader_dir, std::filesystem::path assets_dir);
+        // Opens the scene in the options, if there is one.
+        EditorApp(std::filesystem::path shader_dir, EditorOptions options);
 
         // 1 after a fatal error or if Vulkan validation reported errors.
         [[nodiscard]] int exit_code() const { return failed_ || validation_errors_ > 0 ? 1 : 0; }
@@ -46,10 +49,26 @@ namespace ge::editor {
         Result<void> on_init() override;
         void on_update(double dt) override;
         void on_render() override;
+        bool on_close_requested() override;
         void on_shutdown() override;
 
     private:
+        enum class FileCommand : u8 { New, Open, Save, SaveAs, Quit };
+
+        // Runs the command after the next frame. The delay lets a text field that is being typed in end its edit
+        // first, so that the edit is saved, or asked about, too.
+        void request(FileCommand command);
+        // Runs what the menus and the unsaved-changes dialog asked for. Between frames, because file dialogs block.
+        void run_file_commands();
+        void execute(FileCommand command);
+        void execute(FileAction action);
+        void open_scene(const std::filesystem::path& path);
+        // False if saving failed or the user cancelled the dialog.
+        bool save_scene(bool ask_for_path);
+
         void build_ui();
+        void build_menus();
+        void build_unsaved_dialog();
         void build_viewport_panel();
         // While the right button is held after a press on the viewport, the mouse and keyboard steer the camera.
         void update_camera(bool hovered, f32 dt);
@@ -63,7 +82,7 @@ namespace ge::editor {
         void fail(const char* what, const Error& error);
 
         std::filesystem::path shader_dir_;
-        std::filesystem::path assets_dir_;
+        EditorOptions options_;
         std::string layout_file_;  // empty: the layout is not saved. ImGui keeps a pointer to it.
         std::unique_ptr<rhi::Device> device_;
         std::optional<ImGuiOwner> imgui_;
@@ -78,6 +97,18 @@ namespace ge::editor {
         HierarchyPanel hierarchy_;
         InspectorPanel inspector_;
         StatusBar status_;
+
+        UnsavedGuard unsaved_guard_;
+        std::optional<FileCommand> command_;
+        int command_delay_ = 0;  // frames until command_ runs
+        std::optional<UnsavedChoice> unsaved_choice_;
+        bool quitting_ = false;
+        std::string window_title_;
+
+        bool show_hierarchy_ = true;
+        bool show_viewport_ = true;
+        bool show_inspector_ = true;
+        bool reset_layout_ = false;
         runtime::RenderAssetSync asset_sync_;
         std::unique_ptr<Viewport> viewport_;
         renderer::RenderWorld render_world_;
