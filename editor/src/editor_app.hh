@@ -5,6 +5,8 @@
 #include <optional>
 #include <string>
 
+#include "delete_prompt.hh"
+#include "edit_queue.hh"
 #include "edit_session.hh"
 #include "editor_camera.hh"
 #include "gengine/assets/loader.hh"
@@ -13,8 +15,11 @@
 #include "gengine/rhi/device.hh"
 #include "gengine/runtime/application.hh"
 #include "gengine/runtime/render_assets.hh"
+#include "hierarchy_panel.hh"
 #include "imgui_platform.hh"
 #include "imgui_renderer.hh"
+#include "inspector_panel.hh"
+#include "status_bar.hh"
 #include "viewport.hh"
 
 namespace ge::editor {
@@ -52,6 +57,8 @@ namespace ge::editor {
         void render_scene(rhi::CommandList& cmd);
         // The renderer follows the swapchain format, which is known only once a frame exists.
         Result<void> prepare_imgui_renderer(rhi::Format format);
+        // Logs an error and shows it in the status bar. The editor keeps running.
+        void report(const std::string& message);
         // A fatal error: logs it and ends the editor with exit code 1.
         void fail(const char* what, const Error& error);
 
@@ -66,6 +73,11 @@ namespace ge::editor {
 
         std::unique_ptr<assets::AssetLoader> loader_;
         EditSession session_;
+        DeletePrompt delete_prompt_;
+        EditQueue edits_;
+        HierarchyPanel hierarchy_;
+        InspectorPanel inspector_;
+        StatusBar status_;
         runtime::RenderAssetSync asset_sync_;
         std::unique_ptr<Viewport> viewport_;
         renderer::RenderWorld render_world_;

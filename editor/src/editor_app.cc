@@ -1,6 +1,6 @@
 #include "editor_app.hh"
 
-#include <imgui_internal.h>  // DockBuilder and viewport side bars
+#include <imgui_internal.h>  // DockBuilder
 
 #include <cmath>
 #include <cstdlib>
@@ -96,6 +96,9 @@ namespace ge::editor {
     }
 
     void EditorApp::on_update(double dt) {
+        for (const Error& error : edits_.apply(session_)) {
+            report(error.message);
+        }
         session_.update_transforms();
         platform_->new_frame(dt);
         ImGui::NewFrame();
@@ -104,26 +107,24 @@ namespace ge::editor {
     }
 
     void EditorApp::build_ui() {
-        ImGuiViewport* viewport = ImGui::GetMainViewport();
-        constexpr ImGuiWindowFlags kBarFlags =
-            ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoDocking;
-        const float bar_height = ImGui::GetFrameHeight() + ImGui::GetStyle().WindowPadding.y;
-        if (ImGui::BeginViewportSideBar("##status", viewport, ImGuiDir_Down, bar_height, kBarFlags)) {
-            ImGui::TextUnformatted("No scene");
-        }
-        ImGui::End();
+        status_.draw(session_);
 
         const ImGuiID dockspace = ImGui::GetID("editor dockspace");
         if (ImGui::DockBuilderGetNode(dockspace) == nullptr) {
             build_default_layout(dockspace);  // first run: the layout file has no dockspace yet
         }
-        ImGui::DockSpaceOverViewport(dockspace, viewport);
+        ImGui::DockSpaceOverViewport(dockspace, ImGui::GetMainViewport());
 
-        for (const char* panel : {kHierarchy, kInspector}) {
-            ImGui::Begin(panel);
-            ImGui::End();
+        if (ImGui::Begin(kHierarchy)) {
+            hierarchy_.draw(session_, edits_);
         }
+        ImGui::End();
+        if (ImGui::Begin(kInspector)) {
+            inspector_.draw(session_, edits_, loader_->entries());
+        }
+        ImGui::End();
         build_viewport_panel();
+        draw_deletion(session_, edits_, delete_prompt_);
     }
 
     void EditorApp::build_viewport_panel() {
@@ -186,9 +187,9 @@ namespace ge::editor {
     }
 
     void EditorApp::render_scene(rhi::CommandList& cmd) {
-        const auto report = asset_sync_.update(session_.world(), *loader_, viewport_->renderer());
-        for (const auto& failure : report.failures) {
-            Log::error("asset {}: {}", to_string(failure.guid), failure.error.message);
+        const auto synced = asset_sync_.update(session_.world(), *loader_, viewport_->renderer());
+        for (const auto& failure : synced.failures) {
+            report(failure.error.message);  // it names the asset
         }
         runtime::extract_render_objects(session_.world(), render_world_);
         render_world_.view = camera_.view();
@@ -257,6 +258,11 @@ namespace ge::editor {
         validation_errors_ = device_->validation_error_count();
         Log::info("{} validation errors", validation_errors_);
         device_.reset();
+    }
+
+    void EditorApp::report(const std::string& message) {
+        Log::error("{}", message);
+        status_.set_error(message);
     }
 
     void EditorApp::fail(const char* what, const Error& error) {

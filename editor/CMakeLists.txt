@@ -9,8 +9,11 @@ add_library(gengine_editor_lib STATIC
     src/edit_session.cc
     src/editor_app.cc
     src/editor_camera.cc
+    src/hierarchy_panel.cc
     src/imgui_platform.cc
     src/imgui_renderer.cc
+    src/inspector_panel.cc
+    src/status_bar.cc
     src/viewport.cc
 )
 target_include_directories(gengine_editor_lib PUBLIC src)
@@ -32,7 +35,9 @@ if(GE_BUILD_TESTS)
         tests/test_delete_prompt.cc
         tests/test_edit_session.cc
         tests/test_editor_camera.cc
+        tests/test_hierarchy_panel.cc
         tests/test_imgui_platform.cc
+        tests/test_inspector_panel.cc
     )
     target_link_libraries(gengine_editor_tests PRIVATE gengine_editor_lib gengine_test_main)
     ge_target_options(gengine_editor_tests)
