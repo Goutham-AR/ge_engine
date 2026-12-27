@@ -12,6 +12,7 @@
 #include "gengine/platform/file_dialog.hh"
 #include "gengine/rhi_vulkan/vulkan_device.hh"
 #include "gengine/runtime/render_extraction.hh"
+#include "save_path.hh"
 
 namespace ge::editor {
     namespace {
@@ -201,18 +202,22 @@ namespace ge::editor {
     }
 
     bool EditorApp::save_scene(bool ask_for_path) {
-        std::optional<std::filesystem::path> path = session_.path();
-        if (ask_for_path || !path) {
-            const std::filesystem::path current = path.value_or("Untitled.scene");
-            path = save_file_dialog({.title = "Save the scene",
+        const auto path = choose_save_path(session_.path(), ask_for_path, [&] {
+            const std::filesystem::path current = session_.path().value_or("Untitled.scene");
+            return save_file_dialog({.title = "Save the scene",
                                      .extension = "scene",
                                      .directory = current.parent_path(),
                                      .default_name = current.filename().string()});
-        }
+        });
         if (!path) {
+            report(path.error().message);
+            return false;
+        }
+        const std::optional<std::filesystem::path>& target = *path;
+        if (!target) {
             return false;  // cancelled
         }
-        if (auto saved = session_.save(with_scene_extension(*path)); !saved) {
+        if (auto saved = session_.save(*target); !saved) {
             report(saved.error().message);
             return false;
         }

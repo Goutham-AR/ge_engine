@@ -1,7 +1,6 @@
 #include "options.hh"
 
 #include <string_view>
-#include <utility>
 
 namespace ge::editor {
     Result<EditorOptions> parse_options(std::span<const char* const> args,
@@ -26,12 +25,5 @@ namespace ge::editor {
             }
         }
         return options;
-    }
-
-    std::filesystem::path with_scene_extension(std::filesystem::path path) {
-        if (path.extension() != ".scene") {
-            path += ".scene";
-        }
-        return path;
     }
 }  // namespace ge::editor

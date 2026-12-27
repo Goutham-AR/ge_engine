@@ -46,9 +46,3 @@ TEST_CASE("bad options are refused with the reason") {
     refused({"--colour"}, "--colour");
     refused({"a.scene", "b.scene"}, "b.scene");
 }
-
-TEST_CASE("the scene extension is appended only when it is missing") {
-    CHECK(with_scene_extension("dir/level1") == "dir/level1.scene");
-    CHECK(with_scene_extension("dir/level1.scene") == "dir/level1.scene");
-    CHECK(with_scene_extension("dir/level1.v2") == "dir/level1.v2.scene");
-}

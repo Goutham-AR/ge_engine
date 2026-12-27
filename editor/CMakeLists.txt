@@ -14,6 +14,7 @@ add_library(gengine_editor_lib STATIC
     src/imgui_renderer.cc
     src/inspector_panel.cc
     src/options.cc
+    src/save_path.cc
     src/status_bar.cc
     src/unsaved_guard.cc
     src/viewport.cc
@@ -41,6 +42,7 @@ if(GE_BUILD_TESTS)
         tests/test_imgui_platform.cc
         tests/test_inspector_panel.cc
         tests/test_options.cc
+        tests/test_save_path.cc
         tests/test_unsaved_guard.cc
     )
     target_link_libraries(gengine_editor_tests PRIVATE gengine_editor_lib gengine_test_main)

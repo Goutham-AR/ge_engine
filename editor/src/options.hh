@@ -17,7 +17,4 @@ namespace ge::editor {
 
     // args excludes the program name. InvalidArgument for bad usage.
     Result<EditorOptions> parse_options(std::span<const char* const> args, const std::filesystem::path& default_assets);
-
-    // Appends ".scene" unless the path already ends with it.
-    std::filesystem::path with_scene_extension(std::filesystem::path path);
 }  // namespace ge::editor
