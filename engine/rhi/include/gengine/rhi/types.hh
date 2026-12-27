@@ -52,6 +52,8 @@ namespace ge::rhi {
     enum class CompareOp : u8 { Less, Greater, Always };
     enum class CullMode : u8 { None, Back };
     enum class FrontFace : u8 { CounterClockwise, Clockwise };
+    // Alpha: colour is source-over with straight (not premultiplied) alpha; an opaque target stays opaque.
+    enum class BlendMode : u8 { None, Alpha };
     enum class Filter : u8 { Nearest, Linear };
     enum class AddressMode : u8 { Repeat, ClampToEdge };
 
@@ -84,7 +86,16 @@ namespace ge::rhi {
         bool depth_write = true;
         CullMode cull = CullMode::Back;
         FrontFace front_face = FrontFace::CounterClockwise;  // Clockwise suits mirroring transforms.
+        BlendMode blend = BlendMode::None;
         std::string debug_name;
+    };
+
+    // A pixel rectangle; the origin is the top-left corner.
+    struct Rect {
+        i32 x = 0;
+        i32 y = 0;
+        u32 width = 0;
+        u32 height = 0;
     };
 
     struct ColorAttachment {

@@ -2,6 +2,7 @@
 
 #include <array>
 #include <cstddef>
+#include <cstring>
 #include <filesystem>
 #include <fstream>
 #include <span>
@@ -45,6 +46,71 @@ namespace {
         out.write(bytes.data(), static_cast<std::streamsize>(bytes.size()));
         return path;
     }
+
+    using Pixel = std::array<ge::u8, 4>;
+
+    // A 64x64 target plus a buffer holding one triangle that covers all of it in a single colour.
+    struct FullTriangle {
+        std::unique_ptr<ge::rhi::Device> device = make_device();
+        ge::rhi::TextureHandle target;
+        ge::rhi::BufferHandle vertices;
+        ge::rhi::BufferHandle readback;
+        ge::rhi::PipelineHandle pipeline;
+        std::array<Pixel, std::size_t{64} * 64> pixels{};
+
+        FullTriangle(ge::Vec4 color, ge::rhi::BlendMode blend) {
+            const std::array<Vertex, 3> data{{{{-1.0f, -1.0f, 0.0f, 1.0f}, color},
+                                              {{3.0f, -1.0f, 0.0f, 1.0f}, color},
+                                              {{-1.0f, 3.0f, 0.0f, 1.0f}, color}}};
+            auto desc = triangle_desc();
+            desc.blend = blend;
+            auto made_pipeline = device->create_graphics_pipeline(desc);
+            REQUIRE(made_pipeline.has_value());
+            pipeline = *made_pipeline;
+            auto made_vertices = device->create_buffer({.size = sizeof(data), .debug_name = "full triangle"});
+            REQUIRE(made_vertices.has_value());
+            vertices = *made_vertices;
+            REQUIRE(device->upload_buffer(vertices, std::as_bytes(std::span{data})).has_value());
+            auto made_target = device->create_texture(
+                {.width = 64,
+                 .height = 64,
+                 .format = ge::rhi::Format::RGBA8Unorm,
+                 .usage = ge::rhi::TextureUsage::ColorAttachment | ge::rhi::TextureUsage::TransferSrc,
+                 .debug_name = "full triangle target"});
+            REQUIRE(made_target.has_value());
+            target = *made_target;
+            auto made_readback = device->create_buffer({.size = sizeof(pixels),
+                                                        .usage = ge::rhi::BufferUsage::TransferDst,
+                                                        .memory = ge::rhi::MemoryUsage::GpuToCpu,
+                                                        .debug_name = "full triangle readback"});
+            REQUIRE(made_readback.has_value());
+            readback = *made_readback;
+        }
+
+        void begin(ge::rhi::CommandList& cmd) const {
+            const ge::u32 vertex_buffer = device->bindless_index(vertices);
+            cmd.begin_rendering({.color = {.texture = target}, .width = 64, .height = 64});  // clears to opaque black
+            cmd.bind_pipeline(pipeline);
+            cmd.push_constants(std::as_bytes(std::span{&vertex_buffer, 1}));
+        }
+
+        // Runs `record` with the target in ColorAttachment, then reads the target back into `pixels`.
+        template <typename Record>
+        void run(Record&& record) {
+            auto submitted = device->submit_immediate([&](ge::rhi::CommandList& cmd) {
+                cmd.texture_barrier(target, ge::rhi::TextureState::Undefined, ge::rhi::TextureState::ColorAttachment);
+                record(cmd);
+                cmd.texture_barrier(target, ge::rhi::TextureState::ColorAttachment, ge::rhi::TextureState::TransferSrc);
+                cmd.copy_texture_to_buffer(target, readback);
+            });
+            REQUIRE(submitted.has_value());
+            auto bytes = device->mapped(readback);
+            REQUIRE(bytes.has_value());
+            std::memcpy(pixels.data(), bytes->data(), sizeof(pixels));
+        }
+
+        [[nodiscard]] Pixel pixel(ge::u32 x, ge::u32 y) const { return pixels.at((std::size_t{y} * 64) + x); }
+    };
 }  // namespace
 
 TEST_CASE("pipeline from compiled Slang shaders is created") {
@@ -121,4 +187,56 @@ TEST_CASE("non-SPIR-V file returns InvalidArgument") {
         CHECK(pipeline.error().code == ge::ErrorCode::InvalidArgument);
     }
     CHECK(device->validation_error_count() == 0);
+}
+
+TEST_CASE("alpha blending mixes with the target") {
+    const ValidationGuard guard;
+    FullTriangle test({1.0f, 1.0f, 1.0f, 0.5f}, ge::rhi::BlendMode::Alpha);
+    test.run([&](ge::rhi::CommandList& cmd) {
+        test.begin(cmd);
+        cmd.draw(3);
+        cmd.end_rendering();
+    });
+    const Pixel center = test.pixel(32, 32);
+    CHECK(center[0] >= 127);
+    CHECK(center[0] <= 129);
+    CHECK(center[3] == 255);  // 0.5 + 1 * (1 - 0.5): an opaque target stays opaque
+}
+
+TEST_CASE("without blending the source replaces the target") {
+    const ValidationGuard guard;
+    FullTriangle test({1.0f, 1.0f, 1.0f, 0.5f}, ge::rhi::BlendMode::None);
+    test.run([&](ge::rhi::CommandList& cmd) {
+        test.begin(cmd);
+        cmd.draw(3);
+        cmd.end_rendering();
+    });
+    CHECK(test.pixel(32, 32)[0] == 255);
+}
+
+TEST_CASE("scissor limits drawing until the next begin_rendering") {
+    const ValidationGuard guard;
+    FullTriangle test({1.0f, 1.0f, 1.0f, 1.0f}, ge::rhi::BlendMode::None);
+    const auto draw_right_half = [&](ge::rhi::CommandList& cmd) {
+        test.begin(cmd);
+        cmd.set_scissor({.x = 32, .y = 0, .width = 32, .height = 64});
+        cmd.draw(3);
+        cmd.end_rendering();
+    };
+    SUBCASE("only the scissor rectangle is drawn") {
+        test.run(draw_right_half);
+        CHECK(test.pixel(31, 32)[0] == 0);
+        CHECK(test.pixel(32, 32)[0] == 255);
+    }
+    SUBCASE("begin_rendering resets it") {
+        test.run([&](ge::rhi::CommandList& cmd) {
+            draw_right_half(cmd);
+            cmd.texture_barrier(test.target, ge::rhi::TextureState::ColorAttachment,
+                                ge::rhi::TextureState::ColorAttachment);
+            test.begin(cmd);
+            cmd.draw(3);
+            cmd.end_rendering();
+        });
+        CHECK(test.pixel(31, 32)[0] == 255);
+    }
 }

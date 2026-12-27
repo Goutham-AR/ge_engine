@@ -144,6 +144,12 @@ namespace ge::rhi::vulkan {
 
     void VulkanCommandList::end_rendering() { vkCmdEndRendering(cmd_); }
 
+    void VulkanCommandList::set_scissor(const Rect& rect) {
+        GE_ASSERT(rect.x >= 0 && rect.y >= 0, "set_scissor: negative offset");
+        const VkRect2D scissor{.offset = {rect.x, rect.y}, .extent = {rect.width, rect.height}};
+        vkCmdSetScissor(cmd_, 0, 1, &scissor);
+    }
+
     void VulkanCommandList::bind_pipeline(PipelineHandle handle) {
         const VulkanPipeline* pipeline = device_.pipeline(handle);
         GE_ASSERT(pipeline != nullptr, "bind_pipeline: stale pipeline handle");

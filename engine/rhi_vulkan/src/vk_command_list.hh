@@ -18,6 +18,7 @@ namespace ge::rhi::vulkan {
         void copy_texture_to_buffer(TextureHandle src, BufferHandle dst) override;
         void begin_rendering(const RenderingDesc& desc) override;
         void end_rendering() override;
+        void set_scissor(const Rect& rect) override;
         void bind_pipeline(PipelineHandle pipeline) override;
         void push_constants(std::span<const std::byte> data) override;
         void bind_index_buffer(BufferHandle buffer, IndexType type) override;

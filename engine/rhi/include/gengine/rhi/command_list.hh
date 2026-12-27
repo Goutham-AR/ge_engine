@@ -32,6 +32,10 @@ namespace ge::rhi {
         virtual void begin_rendering(const RenderingDesc& desc) = 0;
         virtual void end_rendering() = 0;
 
+        // Limits drawing to `rect` until the next set_scissor or begin_rendering, which resets it to the full render
+        // area. Call it between begin_rendering and end_rendering; x and y must not be negative.
+        virtual void set_scissor(const Rect& rect) = 0;
+
         virtual void bind_pipeline(PipelineHandle pipeline) = 0;
         // At most kMaxPushConstantBytes, visible to all shader stages.
         virtual void push_constants(std::span<const std::byte> data) = 0;
