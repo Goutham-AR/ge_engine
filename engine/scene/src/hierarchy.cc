@@ -74,30 +74,37 @@ namespace ge::scene {
         }
     }
 
-    u32 destroy_hierarchy(World& world, Entity root) {
+    std::vector<Entity> descendants(const World& world, Entity root) {
         if (!world.alive(root)) {
-            return 0;
+            return {};
         }
         std::unordered_map<u32, std::vector<Entity>> children;
-        world.each<Parent>([&](Entity e, Parent& p) { children[p.entity.index].push_back(e); });
+        world.each<Parent>([&](Entity e, const Parent& p) { children[p.entity.index].push_back(e); });
 
-        std::vector<Entity> doomed{root};
-        for (std::size_t i = 0; i < doomed.size(); ++i) {
-            const Entity e = doomed[i];
+        std::vector<Entity> found{root};
+        for (std::size_t i = 0; i < found.size(); ++i) {
+            const Entity e = found[i];
             const auto it = children.find(e.index);
             if (it == children.end()) {
                 continue;
             }
             for (const Entity child : it->second) {
                 // children is keyed by index only; a child whose Parent names an older generation is not ours.
-                if (world.get<Parent>(child)->entity == e) {
-                    doomed.push_back(child);
+                // root itself is its own descendant only in a cycle.
+                if (child != root && world.get<Parent>(child)->entity == e) {
+                    found.push_back(child);
                 }
             }
             children.erase(it);  // guards against cycles
         }
-        u32 count = 0;
-        for (const Entity e : doomed) {
+        found.erase(found.begin());
+        return found;
+    }
+
+    u32 destroy_hierarchy(World& world, Entity root) {
+        const std::vector<Entity> below = descendants(world, root);
+        u32 count = world.destroy(root) ? 1U : 0U;
+        for (const Entity e : below) {
             count += world.destroy(e) ? 1U : 0U;
         }
         return count;

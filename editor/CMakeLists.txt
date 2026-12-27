@@ -1,5 +1,7 @@
 # The scene editor. Only this directory links Dear ImGui.
 add_library(gengine_editor_lib STATIC
+    src/delete_prompt.cc
+    src/edit_session.cc
     src/editor_app.cc
     src/imgui_platform.cc
     src/imgui_renderer.cc
@@ -16,6 +18,8 @@ target_compile_definitions(editor PRIVATE GE_SHADER_DIR="$<TARGET_FILE_DIR:edito
 
 if(GE_BUILD_TESTS)
     add_executable(gengine_editor_tests
+        tests/test_delete_prompt.cc
+        tests/test_edit_session.cc
         tests/test_imgui_platform.cc
     )
     target_link_libraries(gengine_editor_tests PRIVATE gengine_editor_lib gengine_test_main)

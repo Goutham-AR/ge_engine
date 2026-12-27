@@ -1,5 +1,7 @@
 #include <doctest/doctest.h>
 
+#include <algorithm>
+
 #include <string_view>
 
 #include "gengine/core/log.hh"
@@ -122,4 +124,26 @@ TEST_CASE("a parent cycle is broken and reported instead of looping") {
     const bool a_root = approx_equal(world_position(world, a), Vec3{1, 0, 0});
     const bool b_root = approx_equal(world_position(world, b), Vec3{0, 1, 0});
     CHECK((a_root || b_root));
+}
+
+TEST_CASE("descendants lists every level without the root") {
+    World world;
+    const Entity root = world.create();
+    const Entity child = world.create();
+    const Entity grandchild = world.create();
+    const Entity other = world.create();
+    world.add<Parent>(child, root);
+    world.add<Parent>(grandchild, child);
+
+    const auto below = descendants(world, root);
+    CHECK(below.size() == 2);
+    CHECK(std::ranges::find(below, child) != below.end());
+    CHECK(std::ranges::find(below, grandchild) != below.end());
+    CHECK(descendants(world, other).empty());
+
+    world.add<Parent>(root, grandchild);  // a cycle: root is still not its own descendant
+    CHECK(descendants(world, root).size() == 2);
+
+    world.destroy(root);
+    CHECK(descendants(world, root).empty());
 }
