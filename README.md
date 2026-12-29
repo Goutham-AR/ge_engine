@@ -1,0 +1,220 @@
+# g_engine
+
+A 3D game engine written from scratch in C++23, with a Vulkan renderer, an archetype ECS, an asset cooker and an editor.
+
+![The g_engine editor: scene hierarchy on the left, 3D viewport in the middle, inspector on the right](docs/images/editor.png)
+
+> **Status: early development (0.1.0).** The engine renders cooked glTF scenes, and the editor can build, edit, save and
+> reopen them. You cannot make a game with it yet: there is no gameplay code, scripting, physics or audio. It runs on
+> macOS (Apple Silicon) only. See the [roadmap](#roadmap).
+
+## What works today
+
+**Editor**
+
+- Dockable hierarchy, viewport and inspector panels, drawn with Dear ImGui through the engine's own rendering layer
+- Create, rename, reparent (drag and drop) and delete entities; add, edit and remove components
+- An inspector generated from component reflection data, so a newly registered component needs no UI code
+- New, open and save scenes, with a prompt before unsaved changes are lost
+
+**Engine**
+
+- **Rendering layer (RHI):** API-neutral interface with a Vulkan 1.3 backend: dynamic rendering, synchronization2,
+  bindless resources, two frames in flight and deferred resource destruction
+- **Renderer:** a deliberately minimal forward pass (one light, textures, base colour, reverse-Z depth). PBR and shadows
+  come later
+- **Scene:** archetype ECS with contiguous component columns, a transform hierarchy, and a readable text scene format
+- **Assets:** a command-line cooker that turns glTF and PNG files into binary assets, referenced by GUID
+- **Core:** in-house math library, reflection, logging, and `std::expected` errors instead of exceptions in engine APIs
+- **Shaders:** written in Slang and compiled to SPIR-V at build time
+
+## Screenshots
+
+| Inspector | Delete prompt |
+|---|---|
+| <img src="docs/images/inspector.png" width="380" alt="Inspector with the mesh dropdown open, listing the cooked meshes"> | <img src="docs/images/delete_prompt.png" width="600" alt="Prompt: Delete Red truck and its 9 descendants?"> |
+| Mesh and texture fields list the cooked assets | Deleting an entity that has children asks first |
+
+The sandbox demos, from first triangle to a full scene:
+
+| `hello_triangle` | `spinning_cube` | `scene_viewer` |
+|---|---|---|
+| ![A triangle with a colour gradient](docs/images/hello_triangle.png) | ![A checker-textured cube](docs/images/spinning_cube.png) | ![A textured milk truck](docs/images/scene_viewer.png) |
+| Vertices pulled from a bindless buffer | Texture, lighting and depth | A cooked glTF scene, through the ECS |
+
+## Getting started
+
+### Requirements
+
+- A Mac with Apple Silicon and Xcode or its command line tools (CI uses Xcode 16.4)
+- CMake 3.25 or newer, and Ninja: `brew install cmake ninja`
+- [Vulkan SDK](https://vulkan.lunarg.com/sdk/home#mac) 1.4.370.0, which provides MoltenVK, the validation layers and the
+  Slang compiler
+
+All other dependencies are git submodules.
+
+### Build
+
+```sh
+git clone --recurse-submodules https://github.com/Goutham-AR/ge_engine.git
+cd ge_engine
+
+source ~/VulkanSDK/1.4.370.0/setup-env.sh   # sets VULKAN_SDK; needed in every new shell
+cmake --preset dev-debug
+cmake --build --preset dev-debug
+```
+
+### Run
+
+```sh
+./build/dev-debug/editor/editor
+./build/dev-debug/sandbox/scene_viewer/scene_viewer
+```
+
+The other demos (`hello_runtime`, `hello_clear`, `hello_triangle`, `spinning_cube`) are in the same `sandbox` folder.
+Press Esc to quit a demo.
+
+## Using the editor
+
+To get something on screen, choose **Scene > Add Cooked Scene > CesiumMilkTruck.gltf**.
+
+| Action | Control |
+|---|---|
+| Look around | Hold the right mouse button in the viewport and move the mouse |
+| Fly | Right mouse button + W A S D, Q (down), E (up); hold Shift to go faster |
+| Move forward or back | Scroll over the viewport |
+| Rename an entity | Double-click it in the hierarchy |
+| Change an entity's parent | Drag it onto another entity |
+| Delete the selected entity | Delete or Backspace, when not typing in a field |
+| New, Open, Save, Save As | Cmd+N, Cmd+O, Cmd+S, Cmd+Shift+S |
+
+You can also open a scene, or use a different folder of cooked assets, from the command line:
+
+```sh
+./build/dev-debug/editor/editor [--assets <cooked-dir>] [file.scene]
+```
+
+To use your own models, cook a folder of glTF and PNG files, then pass the output folder to `--assets`:
+
+```sh
+./build/dev-debug/tools/asset_cooker/asset_cooker <source-dir> <output-dir>
+```
+
+The cooker writes a `.meta` file next to each source asset. It holds the asset's GUID, so keep it with the asset.
+
+Scenes are saved as plain text, which keeps version control diffs readable:
+
+```text
+entity bd4df9535088a8cd
+  Name
+    value "Camera"
+  Transform
+    translation 0 1.5 6
+    rotation 0 0 0 1
+    scale 1 1 1
+  Camera
+    fov_y_radians 1.0472
+    z_near 0.1
+    z_far 1000
+```
+
+## How it fits together
+
+```mermaid
+flowchart TD
+    editor --> runtime
+    sandbox --> runtime
+    runtime --> scene
+    runtime --> renderer
+    scene --> assets
+    renderer --> assets
+    renderer --> rhi
+    rhi_vulkan -->|implements| rhi
+    rhi --> platform
+    assets --> core
+    platform --> core
+```
+
+Dependencies only point downwards. The renderer knows nothing about the ECS: each frame, `runtime` copies what is visible
+into a plain "render world" that the renderer draws. No Vulkan type appears in the `rhi` headers, so other backends can be
+added behind the same interface.
+
+| Folder | Contents |
+|---|---|
+| `engine/core` | Math, reflection, errors, logging, GUIDs, file I/O |
+| `engine/platform` | Window, input and native file dialogs |
+| `engine/rhi`, `engine/rhi_vulkan` | Rendering interface and its Vulkan backend |
+| `engine/assets` | Cooked asset formats and loading |
+| `engine/renderer` | Draws a render world |
+| `engine/scene` | ECS, components, hierarchy, scene files |
+| `engine/runtime` | Application loop, and the bridge from scene to renderer |
+| `editor` | The editor |
+| `tools` | `asset_cooker`, and `vk_caps`, which checks whether a GPU supports what the engine needs |
+| `sandbox` | Small demos |
+| `external` | Third-party submodules |
+
+## Development
+
+| Preset | Use |
+|---|---|
+| `dev-debug` | Everyday development |
+| `dev-release` | Optimised, with debug info |
+| `asan` | AddressSanitizer and UBSan |
+| `ci` | Optimised, warnings are errors |
+| `shipping` | Release, profiling compiled out |
+
+```sh
+ctest --preset dev-debug            # all tests; the GPU tests need a real GPU and a display
+ctest --preset dev-debug -LE gpu    # without the GPU tests, as CI runs them
+```
+
+Formatting and linting need the pinned clang tools:
+
+```sh
+python3 -m pip install -r tools/requirements-dev.txt
+cmake --preset dev-debug                              # again, so CMake finds the tools
+cmake --build --preset dev-debug --target format      # or format-check
+cmake --build --preset dev-debug --target tidy
+```
+
+Every preset except `shipping` includes [Tracy](https://github.com/wolfpld/tracy) instrumentation. To see it, connect the
+Tracy 0.15.1 profiler to a running program.
+
+## Roadmap
+
+- [x] Foundation: modules, presets, CI, math library
+- [x] Vulkan rendering layer
+- [x] ECS, reflection, asset cooker, glTF scenes
+- [x] Editor shell and scene files
+- [ ] **Next:** C++ game module, TypeScript scripting, standalone player, macOS `.app` packaging
+- [ ] Renderer: render graph, PBR, image-based lighting, shadows, HDR and bloom
+- [ ] Core: parallel systems, asset hot reload, binary scenes, gamepads
+- [ ] Gameplay: physics (Jolt), audio (miniaudio), skeletal animation
+- [ ] Editor: gizmos, undo/redo, asset browser, play in editor, prefabs
+- [ ] Game features: in-game UI, particles, save games, settings
+- [ ] Sample game and v1.0
+
+Windows and Linux ports are planned after v1.0.
+
+## Third-party software and assets
+
+| Dependency | Used for | Licence |
+|---|---|---|
+| [GLFW](https://github.com/glfw/glfw) | Windows and input | zlib |
+| [Dear ImGui](https://github.com/ocornut/imgui) (docking branch) | Editor UI | MIT |
+| [volk](https://github.com/zeux/volk) | Vulkan loading | MIT |
+| [Vulkan-Headers](https://github.com/KhronosGroup/Vulkan-Headers) | Vulkan API | Apache-2.0 or MIT |
+| [Vulkan Memory Allocator](https://github.com/GPUOpen-LibrariesAndSDKs/VulkanMemoryAllocator) | GPU memory | MIT |
+| [cgltf](https://github.com/jkuhlmann/cgltf) | glTF import | MIT |
+| [stb](https://github.com/nothings/stb) | PNG import | MIT or public domain |
+| [Tracy](https://github.com/wolfpld/tracy) | Profiling | BSD-3-Clause |
+| [doctest](https://github.com/doctest/doctest) | Tests | MIT |
+
+The truck in the demos and screenshots is the Cesium Milk Truck from the
+[glTF Sample Assets](https://github.com/KhronosGroup/glTF-Sample-Assets), © 2017 Cesium,
+[CC BY 4.0](https://creativecommons.org/licenses/by/4.0/legalcode). Its texture was converted to PNG, and the editor
+screenshots show tinted copies. Details are in [its licence note](sandbox/scene_viewer/assets/LICENSE.md).
+
+## Licence
+
+g_engine itself does not have a licence yet.
