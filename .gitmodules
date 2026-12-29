@@ -25,3 +25,6 @@
 [submodule "external/imgui"]
 	path = external/imgui
 	url = https://github.com/ocornut/imgui
+[submodule "external/quickjs-ng"]
+	path = external/quickjs-ng
+	url = https://github.com/quickjs-ng/quickjs

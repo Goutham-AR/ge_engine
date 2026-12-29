@@ -17,5 +17,6 @@ namespace ge::scene {
             .field("fov_y_radians", &Camera::fov_y_radians, "radians")
             .field("z_near", &Camera::z_near)
             .field("z_far", &Camera::z_far);
+        register_component<Script>("Script").field("script", &Script::script, "asset:script");
     }
 }  // namespace ge::scene

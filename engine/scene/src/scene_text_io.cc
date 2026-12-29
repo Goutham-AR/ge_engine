@@ -14,7 +14,8 @@ namespace ge::scene {
         Result<void> read_component(World& world, Entity entity, const assets::SceneTextComponent& text) {
             const ComponentType* type = find_component_type(text.type);
             if (type == nullptr) {
-                return make_error(ErrorCode::InvalidArgument, "line {}: unknown component {}", text.line, text.type);
+                return make_error(ErrorCode::InvalidArgument,
+                                  "line {}: unknown component {} (is its game module loaded?)", text.line, text.type);
             }
             void* component = type->add(world, entity);
             for (const assets::SceneTextField& field : text.fields) {

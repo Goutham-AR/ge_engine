@@ -14,6 +14,7 @@
 #include <utility>
 #include <vector>
 
+#include "gengine/core/type_key.hh"
 #include "gengine/core/types.hh"
 #include "gengine/scene/entity.hh"
 
@@ -29,8 +30,9 @@ namespace ge::scene {
             void (*destroy)(void* object) noexcept = nullptr;
         };
 
-        // Assigns the next component id (asserting there are at most kMaxComponentTypes). Thread-safe.
-        u32 register_component(const ComponentInfo& info);
+        // The type's id: the next free one (asserting there are at most kMaxComponentTypes), or the one it already has
+        // from another library in the process. Thread-safe.
+        u32 register_component(const TypeKey& key, const ComponentInfo& info);
         const ComponentInfo& component_info(u32 id);
 
         class Archetype;
@@ -59,12 +61,15 @@ namespace ge::scene {
     template <typename T>
     u32 component_id_unqualified() {
         static_assert(std::is_nothrow_move_constructible_v<T>, "components must be nothrow-movable");
-        static const u32 id = detail::register_component(detail::ComponentInfo{
-            .size = sizeof(T),
-            .align = alignof(T),
-            .move_construct = [](void* dst, void* src) noexcept { ::new (dst) T(std::move(*static_cast<T*>(src))); },
-            .destroy = [](void* object) noexcept { static_cast<T*>(object)->~T(); },
-        });
+        static const u32 id = detail::register_component(
+            type_key<T>(),
+            detail::ComponentInfo{
+                .size = sizeof(T),
+                .align = alignof(T),
+                .move_construct = [](void* dst,
+                                     void* src) noexcept { ::new (dst) T(std::move(*static_cast<T*>(src))); },
+                .destroy = [](void* object) noexcept { static_cast<T*>(object)->~T(); },
+            });
         return id;
     }
 

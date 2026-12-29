@@ -5,6 +5,7 @@
 #include <volk.h>
 
 #include <atomic>
+#include <filesystem>
 #include <memory>
 #include <optional>
 
@@ -35,7 +36,8 @@ namespace ge::rhi::vulkan {
 
     class VulkanDevice final : public Device {
     public:
-        static Result<std::unique_ptr<VulkanDevice>> create(const DeviceDesc& desc);
+        static Result<std::unique_ptr<VulkanDevice>> create(const DeviceDesc& desc,
+                                                            const std::filesystem::path& driver = {});
         ~VulkanDevice() override;
 
         VulkanDevice(const VulkanDevice&) = delete;

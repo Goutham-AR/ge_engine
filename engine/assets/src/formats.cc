@@ -18,6 +18,8 @@ namespace ge::assets {
         constexpr Magic kMeshMagic{'G', 'M', 'S', 'H'};
         constexpr Magic kTextureMagic{'G', 'T', 'E', 'X'};
         constexpr Magic kSceneMagic{'G', 'S', 'C', 'N'};
+        constexpr Magic kWorldMagic{'G', 'W', 'L', 'D'};
+        constexpr Magic kScriptMagic{'G', 'S', 'C', 'R'};
 
         class Writer {
         public:
@@ -74,6 +76,12 @@ namespace ge::assets {
                 pos_ += length;
                 return true;
             }
+            // Everything that is left.
+            std::string rest() {
+                std::string text(remaining(), '\0');
+                get_bytes(std::as_writable_bytes(std::span{text}));
+                return text;
+            }
             bool header(const Magic& expected) {
                 Magic magic{};
                 u32 version = 0;
@@ -113,6 +121,10 @@ namespace ge::assets {
                 return "texture";
             case AssetType::Scene:
                 return "scene";
+            case AssetType::World:
+                return "world";
+            case AssetType::Script:
+                return "script";
         }
         return "unknown";
     }
@@ -125,6 +137,10 @@ namespace ge::assets {
                 return "gtex";
             case AssetType::Scene:
                 return "gscene";
+            case AssetType::World:
+                return "gworld";
+            case AssetType::Script:
+                return "gscript";
         }
         return "unknown";
     }
@@ -246,5 +262,39 @@ namespace ge::assets {
             return invalid("scene", "trailing bytes");
         }
         return scene;
+    }
+
+    std::vector<std::byte> serialize(const SceneText& world) {
+        const std::string text = write_scene_text(world);
+        Writer w;
+        w.put_header(kWorldMagic);
+        w.put_bytes(std::as_bytes(std::span{text}));
+        return w.take();
+    }
+
+    Result<SceneText> deserialize_world(std::span<const std::byte> bytes) {
+        Reader r{bytes};
+        if (!r.header(kWorldMagic)) {
+            return invalid("world", "bad or truncated header");
+        }
+        return parse_scene_text(r.rest());
+    }
+
+    std::vector<std::byte> serialize(const ScriptData& script) {
+        Writer w;
+        w.put_header(kScriptMagic);
+        w.put_string(script.name);
+        w.put_bytes(std::as_bytes(std::span{script.code}));
+        return w.take();
+    }
+
+    Result<ScriptData> deserialize_script(std::span<const std::byte> bytes) {
+        Reader r{bytes};
+        ScriptData script;
+        if (!r.header(kScriptMagic) || !r.get_string(script.name)) {
+            return invalid("script", "bad or truncated header");
+        }
+        script.code = r.rest();
+        return script;
     }
 }  // namespace ge::assets

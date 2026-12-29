@@ -94,9 +94,7 @@ namespace ge::editor {
                 return changed(ImGui::IsItemDeactivatedAfterEdit(), std::move(value));
             }
             std::optional<FieldValue> operator()(const Guid& value) const {
-                const auto type = field.hint == "asset:mesh"      ? std::optional(assets::AssetType::Mesh)
-                                  : field.hint == "asset:texture" ? std::optional(assets::AssetType::Texture)
-                                                                  : std::nullopt;
+                const auto type = asset_type_of_hint(field.hint);
                 if (!type) {
                     ImGui::TextUnformatted(to_string(value).c_str());
                     return std::nullopt;
@@ -139,6 +137,19 @@ namespace ge::editor {
             ImGui::EndPopup();
         }
     }  // namespace
+
+    std::optional<assets::AssetType> asset_type_of_hint(std::string_view hint) {
+        if (hint == "asset:mesh") {
+            return assets::AssetType::Mesh;
+        }
+        if (hint == "asset:texture") {
+            return assets::AssetType::Texture;
+        }
+        if (hint == "asset:script") {
+            return assets::AssetType::Script;
+        }
+        return std::nullopt;
+    }
 
     std::vector<AssetChoice> asset_choices(std::span<const assets::ManifestEntry> entries, assets::AssetType type) {
         std::vector<AssetChoice> choices;

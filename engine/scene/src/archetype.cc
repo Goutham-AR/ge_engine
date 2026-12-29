@@ -15,6 +15,7 @@ namespace ge::scene::detail {
         struct ComponentRegistry {
             std::mutex mutex;
             std::array<ComponentInfo, kMaxComponentTypes> infos{};
+            std::array<TypeKey, kMaxComponentTypes> keys;
             u32 count = 0;
         };
 
@@ -24,14 +25,21 @@ namespace ge::scene::detail {
         }
     }  // namespace
 
-    u32 register_component(const ComponentInfo& info) {
+    u32 register_component(const TypeKey& key, const ComponentInfo& info) {
         auto& registry = component_registry();
         const std::scoped_lock lock{registry.mutex};
+        for (u32 id = 0; id < registry.count; ++id) {
+            if (registry.keys[id] == key) {
+                GE_ASSERT(registry.infos[id].size == info.size);  // the libraries disagree about the type
+                return id;
+            }
+        }
         if (registry.count == kMaxComponentTypes) {
             // Checked in every build type: the ComponentMask cannot represent another type.
             Log::error("scene: more than {} component types registered", kMaxComponentTypes);
             std::abort();
         }
+        registry.keys[registry.count] = key;
         registry.infos[registry.count] = info;
         return registry.count++;
     }

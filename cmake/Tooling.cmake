@@ -34,7 +34,9 @@ file(GLOB_RECURSE GE_FORMAT_SOURCES CONFIGURE_DEPENDS
     "${CMAKE_SOURCE_DIR}/engine/*.cc" "${CMAKE_SOURCE_DIR}/engine/*.hh" "${CMAKE_SOURCE_DIR}/engine/*.mm"
     "${CMAKE_SOURCE_DIR}/sandbox/*.cc" "${CMAKE_SOURCE_DIR}/sandbox/*.hh"
     "${CMAKE_SOURCE_DIR}/tools/*.cc" "${CMAKE_SOURCE_DIR}/tools/*.hh"
-    "${CMAKE_SOURCE_DIR}/editor/*.cc" "${CMAKE_SOURCE_DIR}/editor/*.hh")
+    "${CMAKE_SOURCE_DIR}/editor/*.cc" "${CMAKE_SOURCE_DIR}/editor/*.hh"
+    "${CMAKE_SOURCE_DIR}/player/*.cc" "${CMAKE_SOURCE_DIR}/player/*.hh"
+    "${CMAKE_SOURCE_DIR}/games/*.cc" "${CMAKE_SOURCE_DIR}/games/*.hh")
 
 ge_tool_version("${GE_CLANG_FORMAT}" GE_CLANG_FORMAT_VERSION)
 if(GE_CLANG_FORMAT_VERSION STREQUAL GE_CLANG_TOOLS_VERSION)
@@ -50,7 +52,8 @@ else()
 endif()
 
 file(GLOB_RECURSE GE_TIDY_SOURCES CONFIGURE_DEPENDS
-    "${CMAKE_SOURCE_DIR}/engine/*.cc" "${CMAKE_SOURCE_DIR}/tools/*.cc" "${CMAKE_SOURCE_DIR}/editor/*.cc")
+    "${CMAKE_SOURCE_DIR}/engine/*.cc" "${CMAKE_SOURCE_DIR}/tools/*.cc" "${CMAKE_SOURCE_DIR}/editor/*.cc"
+    "${CMAKE_SOURCE_DIR}/player/*.cc" "${CMAKE_SOURCE_DIR}/games/*.cc")
 
 ge_tool_version("${GE_CLANG_TIDY}" GE_CLANG_TIDY_VERSION)
 if(GE_CLANG_TIDY_VERSION STREQUAL GE_CLANG_TOOLS_VERSION)

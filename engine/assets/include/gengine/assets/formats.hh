@@ -10,6 +10,7 @@
 #include <string_view>
 #include <vector>
 
+#include "gengine/assets/scene_text.hh"
 #include "gengine/core/error.hh"
 #include "gengine/core/guid.hh"
 #include "gengine/core/math/bounds.hh"
@@ -18,11 +19,12 @@
 #include "gengine/core/types.hh"
 
 namespace ge::assets {
-    enum class AssetType : u8 { Mesh, Texture, Scene };
+    // Scene is what a glTF file contains; World is an editor scene (.scene), which can hold any component.
+    enum class AssetType : u8 { Mesh, Texture, Scene, World, Script };
 
-    // "mesh", "texture", "scene".
+    // "mesh", "texture", "scene", "world", "script".
     std::string_view to_string(AssetType type);
-    // "gmesh", "gtex", "gscene".
+    // "gmesh", "gtex", "gscene", "gworld", "gscript".
     std::string_view extension(AssetType type);
 
     inline constexpr u32 kFormatVersion = 1;
@@ -65,12 +67,24 @@ namespace ge::assets {
         std::vector<SceneNode> nodes;  // parents precede their children
     };
 
+    // One JavaScript module, compiled from TypeScript.
+    struct ScriptData {
+        std::string name;  // for error messages: the source path
+        std::string code;
+    };
+
     std::vector<std::byte> serialize(const MeshData& mesh);
     std::vector<std::byte> serialize(const TextureData& texture);
     std::vector<std::byte> serialize(const SceneData& scene);
+    // Fields stay text: only the program that loads a world knows its components, some of which come from a game
+    // module.
+    std::vector<std::byte> serialize(const SceneText& world);
+    std::vector<std::byte> serialize(const ScriptData& script);
 
     // All return InvalidArgument for truncated, mislabelled, oversized-count or inconsistent input.
     Result<MeshData> deserialize_mesh(std::span<const std::byte> bytes);
     Result<TextureData> deserialize_texture(std::span<const std::byte> bytes);
     Result<SceneData> deserialize_scene(std::span<const std::byte> bytes);
+    Result<SceneText> deserialize_world(std::span<const std::byte> bytes);
+    Result<ScriptData> deserialize_script(std::span<const std::byte> bytes);
 }  // namespace ge::assets

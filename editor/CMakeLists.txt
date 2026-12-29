@@ -26,9 +26,10 @@ ge_target_options(gengine_editor_lib)
 add_executable(editor main.cc)
 target_link_libraries(editor PRIVATE gengine_editor_lib)
 ge_target_options(editor)
+ge_export_engine(editor)  # game modules add components
 ge_add_shaders(editor SOURCES ${GE_RENDERER_SHADERS} shaders/imgui.slang)
 # The assets a new user can place; other folders are chosen on the command line.
-ge_cook_assets(editor "${CMAKE_SOURCE_DIR}/sandbox/scene_viewer/assets")
+ge_cook_assets(editor "${CMAKE_SOURCE_DIR}/games/sample/assets")
 target_compile_definitions(editor PRIVATE
     GE_SHADER_DIR="$<TARGET_FILE_DIR:editor>/shaders"
     GE_COOKED_DIR="$<TARGET_FILE_DIR:editor>/cooked")

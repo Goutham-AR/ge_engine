@@ -1,6 +1,7 @@
 # GLFW is PRIVATE on purpose: users of the platform module never see GLFW headers.
 ge_add_module(platform
     SOURCES
+        src/executable_path_mac.cc
         src/file_dialog_mac.mm
         src/input.cc
         src/key_codes.cc
@@ -12,6 +13,7 @@ ge_add_module(platform
 
 ge_add_module_tests(platform
     SOURCES
+        tests/test_executable_path.cc
         tests/test_input_state.cc
         tests/test_window_config.cc
 )

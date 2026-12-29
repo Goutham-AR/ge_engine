@@ -1,7 +1,9 @@
 #pragma once
 
+#include <optional>
 #include <span>
 #include <string>
+#include <string_view>
 #include <vector>
 
 #include "edit_queue.hh"
@@ -19,6 +21,9 @@ namespace ge::editor {
 
     // The assets of one type, sorted by source.
     std::vector<AssetChoice> asset_choices(std::span<const assets::ManifestEntry> entries, assets::AssetType type);
+
+    // What a Guid field with this reflection hint refers to; nullopt if the inspector cannot offer such assets.
+    std::optional<assets::AssetType> asset_type_of_hint(std::string_view hint);
 
     // Shows a rotation as Euler angles in degrees. Many angles describe the same rotation, so converting back every
     // frame would make typed numbers jump; this keeps them until something else changes the rotation.
@@ -38,7 +43,7 @@ namespace ge::editor {
     // The selected entity's components. Fields are drawn by kind and hint, so a new component needs no code here.
     class InspectorPanel {
     public:
-        // Draws into the current ImGui window. `assets` fills the mesh and texture lists.
+        // Draws into the current ImGui window. `assets` fills the asset lists.
         //
         // Draw it after the hierarchy panel: clicking another entity ends typing here, and the typed text is applied
         // only if the old entity's field is drawn once more in that frame, before the selection changes.

@@ -7,10 +7,11 @@
 #include "gengine/core/error.hh"
 
 namespace ge::editor {
-    inline constexpr const char* kUsage = "usage: editor [--assets <cooked-dir>] [file.scene]";
+    inline constexpr const char* kUsage = "usage: editor [--assets <cooked-dir>] [--module <game-module>] [file.scene]";
 
     struct EditorOptions {
         std::filesystem::path assets_dir;  // cooked assets
+        std::filesystem::path module;      // the game's C++ components; empty: only the engine's
         std::optional<std::filesystem::path> scene;
         bool help = false;
     };

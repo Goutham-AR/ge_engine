@@ -70,6 +70,16 @@ add_library(ge_stb_image_write STATIC ${CMAKE_CURRENT_SOURCE_DIR}/ge_impl/stb_im
 target_include_directories(ge_stb_image_write SYSTEM PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/stb)
 target_compile_options(ge_stb_image_write PRIVATE -w)
 
+# --- QuickJS-ng: the JavaScript engine, used only by engine/scripting. Its libc bindings (files, processes) are left out.
+add_library(ge_quickjs STATIC
+    quickjs-ng/dtoa.c
+    quickjs-ng/libregexp.c
+    quickjs-ng/libunicode.c
+    quickjs-ng/quickjs.c)
+target_include_directories(ge_quickjs SYSTEM PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/quickjs-ng)
+target_compile_definitions(ge_quickjs PRIVATE _GNU_SOURCE)
+target_compile_options(ge_quickjs PRIVATE -w)
+
 # --- Dear ImGui (docking branch), used only by editor/. No backends: the editor draws through the engine's RHI.
 if(GE_BUILD_EDITOR)
     add_library(ge_imgui STATIC

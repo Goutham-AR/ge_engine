@@ -21,6 +21,8 @@ namespace ge::assets {
         [[nodiscard]] Result<MeshData> load_mesh(const Guid& guid) const;
         [[nodiscard]] Result<TextureData> load_texture(const Guid& guid) const;
         [[nodiscard]] Result<SceneData> load_scene(const Guid& guid) const;
+        [[nodiscard]] Result<SceneText> load_world(const Guid& guid) const;
+        [[nodiscard]] Result<ScriptData> load_script(const Guid& guid) const;
 
         // The GUID of the asset cooked from source (a path relative to the source directory).
         [[nodiscard]] Result<Guid> find(std::string_view source, AssetType type) const;

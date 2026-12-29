@@ -12,6 +12,7 @@
 #include "gengine/core/file_io.hh"
 #include "gltf_import.hh"
 #include "png_import.hh"
+#include "script_import.hh"
 
 namespace ge::cooker {
     namespace {
@@ -68,27 +69,53 @@ namespace ge::cooker {
             return {};
         }
 
-        Result<std::vector<CookedOutput>> cook_one(const fs::path& file, const fs::path& source,
-                                                   const std::string& relative) {
+        bool is_asset(const fs::path& file) {
+            const std::string ext = lower_extension(file);
+            if (ext == ".ts") {
+                return lower_extension(file.stem()) != ".d";  // declarations hold no code
+            }
+            return ext == ".png" || ext == ".gltf" || ext == ".glb" || ext == ".scene";
+        }
+
+        Result<CookedOutput> cook_single(const fs::path& file, const fs::path& source, const fs::path& output,
+                                         const std::string& relative, const Guid& guid, const CookOptions& options) {
+            const auto cooked = [&](AssetType type) {
+                return [&, type](const auto& data) {
+                    return CookedOutput{
+                        .guid = guid, .type = type, .source = relative, .bytes = assets::serialize(data)};
+                };
+            };
+            const std::string ext = lower_extension(file);
+            if (ext == ".png") {
+                return import_png(file).transform(cooked(AssetType::Texture));
+            }
+            if (ext == ".scene") {
+                return read_text(file).and_then(assets::parse_scene_text).transform(cooked(AssetType::World));
+            }
+            return import_script(source, relative, options.esbuild, output / (to_string(guid) + ".js.tmp"))
+                .transform(cooked(AssetType::Script));
+        }
+
+        Result<std::vector<CookedOutput>> cook_one(const fs::path& file, const fs::path& source, const fs::path& output,
+                                                   const std::string& relative, const CookOptions& options) {
             auto guid = assets::ensure_meta(file);
             if (!guid) {
                 return std::unexpected(std::move(guid.error()));
             }
-            if (lower_extension(file) == ".png") {
-                auto texture = import_png(file);
-                if (!texture) {
-                    return std::unexpected(std::move(texture.error()));
-                }
-                return std::vector<CookedOutput>{CookedOutput{.guid = *guid,
-                                                              .type = AssetType::Texture,
-                                                              .source = relative,
-                                                              .bytes = assets::serialize(*texture)}};
+            if (const std::string ext = lower_extension(file); ext == ".gltf" || ext == ".glb") {
+                return import_gltf(file, source, relative, *guid);
             }
-            return import_gltf(file, source, relative, *guid);
+            auto cooked = cook_single(file, source, output, relative, *guid, options);
+            if (!cooked) {
+                return std::unexpected(std::move(cooked.error()));
+            }
+            std::vector<CookedOutput> outputs;
+            outputs.push_back(std::move(*cooked));
+            return outputs;
         }
     }  // namespace
 
-    CookReport cook_directory(const fs::path& source, const fs::path& output) {
+    CookReport cook_directory(const fs::path& source, const fs::path& output, const CookOptions& options) {
         CookReport report;
         std::error_code ec;
         if (!fs::is_directory(source, ec)) {
@@ -105,9 +132,8 @@ namespace ge::cooker {
         std::map<std::string, fs::path> files;
         // Non-throwing iteration: an unreadable entry is reported, never thrown.
         for (fs::recursive_directory_iterator it{source, ec}, end; !ec && it != end; it.increment(ec)) {
-            const std::string ext = lower_extension(it->path());
             std::error_code type_ec;
-            if (it->is_regular_file(type_ec) && (ext == ".png" || ext == ".gltf" || ext == ".glb")) {
+            if (it->is_regular_file(type_ec) && is_asset(it->path())) {
                 files.emplace(it->path().lexically_relative(source).generic_string(), it->path());
             }
         }
@@ -119,7 +145,7 @@ namespace ge::cooker {
         std::vector<assets::ManifestEntry> manifest;
         std::map<Guid, std::string> owners;  // guid -> source, to catch copied .meta files
         for (const auto& [relative, file] : files) {
-            auto outputs = cook_one(file, source, relative);
+            auto outputs = cook_one(file, source, output, relative, options);
             if (outputs) {
                 const auto clash =
                     std::ranges::find_if(*outputs, [&](const CookedOutput& c) { return owners.contains(c.guid); });

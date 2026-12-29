@@ -1,14 +1,14 @@
 #include "gengine/assets/manifest.hh"
 
 #include <algorithm>
-#include <array>
 #include <optional>
 #include <tuple>
 
 namespace ge::assets {
     namespace {
         std::optional<AssetType> parse_type(std::string_view text) {
-            for (const AssetType type : std::array{AssetType::Mesh, AssetType::Texture, AssetType::Scene}) {
+            for (const AssetType type :
+                 {AssetType::Mesh, AssetType::Texture, AssetType::Scene, AssetType::World, AssetType::Script}) {
                 if (to_string(type) == text) {
                     return type;
                 }

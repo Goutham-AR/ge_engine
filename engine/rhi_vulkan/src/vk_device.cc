@@ -2,6 +2,8 @@
 
 #include "vk_command_list.hh"
 
+#include <dlfcn.h>
+
 #include <algorithm>
 #include <array>
 #include <atomic>
@@ -67,21 +69,40 @@ namespace ge::rhi::vulkan {
             return out;
         }
 
+        // Makes volk call the driver itself. The library stays loaded: volk keeps pointers into it.
+        Result<void> load_driver(const std::filesystem::path& path) {
+            void* library = dlopen(path.c_str(), RTLD_NOW | RTLD_LOCAL);
+            if (library == nullptr) {
+                return make_error(ErrorCode::Unsupported, "cannot load the Vulkan driver: {}", dlerror());
+            }
+            void* entry = dlsym(library, "vkGetInstanceProcAddr");
+            if (entry == nullptr) {
+                return make_error(ErrorCode::Unsupported, "{} is not a Vulkan driver", path.string());
+            }
+            volkInitializeCustom(reinterpret_cast<PFN_vkGetInstanceProcAddr>(entry));
+            return {};
+        }
+
         std::atomic<u32> g_process_validation_errors{0};
     }  // namespace
 
     u32 process_validation_error_count() { return g_process_validation_errors.load(); }
 
-    Result<std::unique_ptr<Device>> create_device(const DeviceDesc& desc) {
-        auto device = VulkanDevice::create(desc);
+    Result<std::unique_ptr<Device>> create_device(const DeviceDesc& desc, const std::filesystem::path& driver) {
+        auto device = VulkanDevice::create(desc, driver);
         if (!device) {
             return std::unexpected(device.error());
         }
         return std::unique_ptr<Device>(std::move(*device));
     }
 
-    Result<std::unique_ptr<VulkanDevice>> VulkanDevice::create(const DeviceDesc& desc) {
-        if (const VkResult result = volkInitialize(); result != VK_SUCCESS) {
+    Result<std::unique_ptr<VulkanDevice>> VulkanDevice::create(const DeviceDesc& desc,
+                                                               const std::filesystem::path& driver) {
+        if (!driver.empty()) {
+            if (auto r = load_driver(driver); !r) {
+                return std::unexpected(r.error());
+            }
+        } else if (const VkResult result = volkInitialize(); result != VK_SUCCESS) {
             return make_error(ErrorCode::Unsupported, "Vulkan loader not found (install the LunarG Vulkan SDK)");
         }
         std::unique_ptr<VulkanDevice> device(new VulkanDevice());
@@ -175,8 +196,12 @@ namespace ge::rhi::vulkan {
         std::vector<VkExtensionProperties> available(count);
         vkEnumerateInstanceExtensionProperties(nullptr, &count, available.data());
 
-        std::vector<const char*> extensions = {VK_KHR_PORTABILITY_ENUMERATION_EXTENSION_NAME,
-                                               VK_KHR_SURFACE_EXTENSION_NAME, VK_EXT_METAL_SURFACE_EXTENSION_NAME};
+        std::vector<const char*> extensions = {VK_KHR_SURFACE_EXTENSION_NAME, VK_EXT_METAL_SURFACE_EXTENSION_NAME};
+        // The loader hides MoltenVK without this extension. A driver that is used directly does not have it.
+        const bool enumerate_portability = has_extension(available, VK_KHR_PORTABILITY_ENUMERATION_EXTENSION_NAME);
+        if (enumerate_portability) {
+            extensions.push_back(VK_KHR_PORTABILITY_ENUMERATION_EXTENSION_NAME);
+        }
         if (enable_validation) {
             extensions.push_back(VK_EXT_DEBUG_UTILS_EXTENSION_NAME);
         }
@@ -228,7 +253,8 @@ namespace ge::rhi::vulkan {
         const VkInstanceCreateInfo info{
             .sType = VK_STRUCTURE_TYPE_INSTANCE_CREATE_INFO,
             .pNext = enable_validation ? &messenger_info : nullptr,  // also catches create/destroy-instance errors
-            .flags = VK_INSTANCE_CREATE_ENUMERATE_PORTABILITY_BIT_KHR,
+            .flags = enumerate_portability ? VkInstanceCreateFlags{VK_INSTANCE_CREATE_ENUMERATE_PORTABILITY_BIT_KHR}
+                                           : VkInstanceCreateFlags{0},
             .pApplicationInfo = &app,
             .enabledLayerCount = static_cast<u32>(layers.size()),
             .ppEnabledLayerNames = layers.data(),

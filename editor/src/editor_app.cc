@@ -70,6 +70,13 @@ namespace ge::editor {
             return std::unexpected(std::move(loader.error()));
         }
         loader_ = std::make_unique<assets::AssetLoader>(std::move(*loader));
+        if (!options_.module.empty()) {
+            auto module = runtime::load_game_module(options_.module);
+            if (!module) {
+                return std::unexpected(std::move(module.error()));
+            }
+            module_ = std::move(*module);
+        }
 
         auto surface = window().native_surface();
         if (!surface) {

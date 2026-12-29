@@ -20,10 +20,14 @@ option(GE_BUILD_EDITOR "Build the editor (needs GE_BUILD_TOOLS)" ON)
 
 include(cmake/CompilerSettings.cmake)
 include(cmake/GeModule.cmake)
+include(cmake/Game.cmake)
 include(cmake/Tooling.cmake)
 include(cmake/Vulkan.cmake)
 include(cmake/Shaders.cmake)
 include(cmake/CookAssets.cmake)
+if(GE_BUILD_TOOLS)
+    include(cmake/Esbuild.cmake)
+endif()
 
 if(GE_BUILD_TESTS)
     enable_testing()
@@ -36,11 +40,17 @@ if(GE_BUILD_TOOLS)
     add_subdirectory(tools)
 endif()
 
+add_subdirectory(player)
+
 if(GE_BUILD_EDITOR)
     if(NOT GE_BUILD_TOOLS)
         message(FATAL_ERROR "GE_BUILD_EDITOR needs GE_BUILD_TOOLS: the editor's assets are cooked at build time")
     endif()
     add_subdirectory(editor)
+endif()
+
+if(GE_BUILD_TOOLS)
+    add_subdirectory(games)
 endif()
 
 if(GE_BUILD_SANDBOX)

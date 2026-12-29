@@ -51,7 +51,12 @@ namespace ge::scene {
         f32 z_far = 1000.0f;
     };
 
-    // Registers Name, Transform, MeshRenderer and Camera (see component_registry.hh). Parent and WorldTransform are not
-    // registered: the hierarchy handles parents, and WorldTransform is always computed. Idempotent.
+    // Runs a script asset on the entity (see gengine/scripting/script_runtime.hh).
+    struct Script {
+        Guid script;
+    };
+
+    // Registers Name, Transform, MeshRenderer, Camera and Script (see component_registry.hh). Parent and WorldTransform
+    // are not registered: the hierarchy handles parents, and WorldTransform is always computed. Idempotent.
     void register_components();
 }  // namespace ge::scene

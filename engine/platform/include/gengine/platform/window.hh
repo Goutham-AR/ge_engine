@@ -24,6 +24,7 @@ namespace ge {
         i32 width = 1280;
         i32 height = 720;
         bool vsync = true;  // Unused until the Vulkan swapchain lands in M3.
+        bool visible = true;
     };
 
     struct FramebufferSize {

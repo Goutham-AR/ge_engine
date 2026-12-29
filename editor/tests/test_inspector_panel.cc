@@ -29,6 +29,14 @@ TEST_CASE("asset choices are filtered by type and sorted by source") {
     CHECK(asset_choices(entries, assets::AssetType::Texture).size() == 1);
 }
 
+TEST_CASE("an asset field offers the type that its hint names") {
+    CHECK(asset_type_of_hint("asset:mesh") == assets::AssetType::Mesh);
+    CHECK(asset_type_of_hint("asset:texture") == assets::AssetType::Texture);
+    CHECK(asset_type_of_hint("asset:script") == assets::AssetType::Script);
+    CHECK_FALSE(asset_type_of_hint("asset:sound").has_value());
+    CHECK_FALSE(asset_type_of_hint("").has_value());
+}
+
 TEST_CASE("typed angles stay while nothing else changes the rotation") {
     const Entity a{.index = 1, .generation = 1};
     const Entity b{.index = 2, .generation = 1};

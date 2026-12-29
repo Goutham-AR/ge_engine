@@ -7,7 +7,7 @@
 namespace ge {
     namespace {
         struct Entry {
-            const void* key = nullptr;
+            TypeKey key;
             std::unique_ptr<TypeInfo> info;
         };
 
@@ -24,7 +24,7 @@ namespace ge {
     }
 
     namespace detail {
-        TypeInfo* register_type(const void* key, std::string_view name, std::size_t size) {
+        TypeInfo* register_type(const TypeKey& key, std::string_view name, std::size_t size) {
             auto& entries = registry();
             const auto it = std::ranges::find(entries, key, &Entry::key);
             if (it != entries.end()) {
@@ -40,7 +40,7 @@ namespace ge {
             return raw;
         }
 
-        const TypeInfo* lookup_type(const void* key) {
+        const TypeInfo* lookup_type(const TypeKey& key) {
             const auto& entries = registry();
             const auto it = std::ranges::find(entries, key, &Entry::key);
             return it == entries.end() ? nullptr : it->info.get();

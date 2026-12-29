@@ -112,7 +112,7 @@ TEST_CASE("scenes that do not match the components name the line") {
     };
     const std::string head = "gengine-scene 1\nentity 0000000000000001\n";
     const std::vector<Row> rows{
-        {"unknown component", head + "  Name\n  Transform\n  Script\n", "line 5:"},
+        {"unknown component", head + "  Name\n  Transform\n  Missing\n", "line 5:"},
         {"unknown field", head + "  Name\n  Transform\n    colour 1\n", "line 5:"},
         {"wrong number count", head + "  Name\n  Transform\n    scale 1 1\n", "line 5:"},
         {"no Name", head + "  Transform\n", "line 2:"},

@@ -14,6 +14,7 @@
 #include "gengine/renderer/render_world.hh"
 #include "gengine/rhi/device.hh"
 #include "gengine/runtime/application.hh"
+#include "gengine/runtime/game_module.hh"
 #include "gengine/runtime/render_assets.hh"
 #include "hierarchy_panel.hh"
 #include "imgui_platform.hh"
@@ -91,6 +92,7 @@ namespace ge::editor {
         rhi::Format imgui_format_ = rhi::Format::Undefined;
 
         std::unique_ptr<assets::AssetLoader> loader_;
+        std::unique_ptr<runtime::GameModule> module_;  // only for its components: the game does not run here
         EditSession session_;
         DeletePrompt delete_prompt_;
         EditQueue edits_;

@@ -15,6 +15,11 @@ namespace ge::editor {
                     return make_error(ErrorCode::InvalidArgument, "--assets needs a folder");
                 }
                 options.assets_dir = args[++i];
+            } else if (arg == "--module") {
+                if (i + 1 == args.size() || std::string_view(args[i + 1]).empty()) {
+                    return make_error(ErrorCode::InvalidArgument, "--module needs a file");
+                }
+                options.module = args[++i];
             } else if (arg.starts_with('-')) {
                 return make_error(ErrorCode::InvalidArgument, "unknown option {}", arg);
             } else if (options.scene) {

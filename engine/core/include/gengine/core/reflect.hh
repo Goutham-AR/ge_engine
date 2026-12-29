@@ -14,6 +14,7 @@
 #include "gengine/core/guid.hh"
 #include "gengine/core/math/quat.hh"
 #include "gengine/core/math/vec.hh"
+#include "gengine/core/type_key.hh"
 #include "gengine/core/types.hh"
 
 namespace ge {
@@ -46,7 +47,8 @@ namespace ge {
         std::string name;
         FieldKind kind = FieldKind::F32;
         std::size_t offset = 0;
-        // How an editor should show the field: "", "radians", "color", "asset:mesh" or "asset:texture".
+        // How an editor should show the field: "", "radians", "color", "asset:mesh", "asset:texture" or
+        // "asset:script".
         std::string hint;
     };
 
@@ -59,16 +61,9 @@ namespace ge {
     };
 
     namespace detail {
-        // One address per type, used as the registry key (no RTTI needed).
-        template <typename T>
-        const void* type_key() {
-            static const char key = 0;
-            return &key;
-        }
-
         // Registers (or re-opens) a type; the returned pointer is stable for the process lifetime.
-        TypeInfo* register_type(const void* key, std::string_view name, std::size_t size);
-        const TypeInfo* lookup_type(const void* key);
+        TypeInfo* register_type(const TypeKey& key, std::string_view name, std::size_t size);
+        const TypeInfo* lookup_type(const TypeKey& key);
         // Appends a field unless one with that name already exists.
         void add_field(TypeInfo& type, std::string_view name, FieldKind kind, std::size_t offset,
                        std::string_view hint);
@@ -96,13 +91,13 @@ namespace ge {
     // Registers T under name (idempotent) and returns a builder for its fields.
     template <typename T>
     TypeBuilder<T> reflect(std::string_view name) {
-        return TypeBuilder<T>{*detail::register_type(detail::type_key<T>(), name, sizeof(T))};
+        return TypeBuilder<T>{*detail::register_type(type_key<T>(), name, sizeof(T))};
     }
 
     // Null if T was never registered.
     template <typename T>
     const TypeInfo* type_info() {
-        return detail::lookup_type(detail::type_key<T>());
+        return detail::lookup_type(type_key<T>());
     }
 
     const TypeInfo* find_type(std::string_view name);

@@ -49,6 +49,14 @@ namespace ge::assets {
         return named(read(guid, AssetType::Scene).and_then(deserialize_scene), guid, AssetType::Scene);
     }
 
+    Result<SceneText> AssetLoader::load_world(const Guid& guid) const {
+        return named(read(guid, AssetType::World).and_then(deserialize_world), guid, AssetType::World);
+    }
+
+    Result<ScriptData> AssetLoader::load_script(const Guid& guid) const {
+        return named(read(guid, AssetType::Script).and_then(deserialize_script), guid, AssetType::Script);
+    }
+
     Result<Guid> AssetLoader::find(std::string_view source, AssetType type) const {
         const auto it = std::ranges::find_if(
             entries_, [&](const ManifestEntry& e) { return e.type == type && e.source == source; });

@@ -61,16 +61,20 @@ TEST_CASE("manifest is sorted and round-trips") {
         {.guid = Guid{2, 0}, .type = AssetType::Mesh, .source = "truck.gltf#mesh0"},
         {.guid = Guid{1, 0}, .type = AssetType::Texture, .source = "dir with space/tex.png"},
         {.guid = Guid{3, 0}, .type = AssetType::Scene, .source = "truck.gltf"},
+        {.guid = Guid{4, 0}, .type = AssetType::World, .source = "main.scene"},
+        {.guid = Guid{5, 0}, .type = AssetType::Script, .source = "spin.ts"},
     };
     const std::string text = write_manifest(entries);
     CHECK(text.starts_with(to_string(Guid{1, 0}) + " texture dir with space/tex.png\n"));
     const auto parsed = parse_manifest(text);
     REQUIRE(parsed.has_value());
-    REQUIRE(parsed->size() == 3);
+    REQUIRE(parsed->size() == 5);
     CHECK((*parsed)[0].guid == Guid{1, 0});
     CHECK((*parsed)[0].source == "dir with space/tex.png");
     CHECK((*parsed)[1].type == AssetType::Mesh);
     CHECK((*parsed)[2].type == AssetType::Scene);
+    CHECK((*parsed)[3].type == AssetType::World);
+    CHECK((*parsed)[4].type == AssetType::Script);
     CHECK(write_manifest(*parsed) == text);
 }
 

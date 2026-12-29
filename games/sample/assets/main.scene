@@ -1,0 +1,130 @@
+gengine-scene 1
+
+entity 0848b8daae95c876
+  parent e6e8b8c7c9b04060
+  Name
+    value "Cesium_Milk_Truck"
+  Transform
+    translation 0 0 0
+    rotation 0 0 0 1
+    scale 1 1 1
+
+entity 0bfd5ea49aa74271
+  parent 0848b8daae95c876
+  Name
+    value "Node.001"
+  Transform
+    translation -1.35233 0 -0.427722
+    rotation 0 0 0 1
+    scale 1 1 1
+
+entity 22cfdf033ba28bc9
+  parent 0bfd5ea49aa74271
+  Name
+    value "Wheels.001"
+  Transform
+    translation 0 0 0
+    rotation 0 0.08848589 0 -0.9960774
+    scale 1 1 1
+  MeshRenderer
+    mesh 28fef7c8241dd75ebcc580696c708967
+    texture a3b6edca4983d7cfb6e7ebcd485170f9
+    base_color 1 1 1 1
+  Spin
+    axis 0 -1 0
+    radians_per_second 1
+
+entity 6d2d6a081fcd0379
+  Name
+    value "Truck"
+  Transform
+    translation 0 0 0
+    rotation 0 0 0 1
+    scale 1 1 1
+  Script
+    script c05ac7ad5b20491c9fe321a9b87eeb6d
+
+entity 8d14f40fd6706d30
+  parent 0848b8daae95c876
+  Name
+    value "Cesium_Milk_Truck#2"
+  Transform
+    translation 0 0 0
+    rotation 0 0 0 1
+    scale 1 1 1
+  MeshRenderer
+    mesh 89044bbfcde81acddcd57c5069cf53b4
+    texture 00000000000000000000000000000000
+    base_color 0.064 0.064 0.064 1
+
+entity ade37a235312f108
+  parent f6af6d72a5db6744
+  Name
+    value "Wheels"
+  Transform
+    translation 0 0 0
+    rotation 0 0.08848589 0 -0.9960774
+    scale 1 1 1
+  MeshRenderer
+    mesh 28fef7c8241dd75ebcc580696c708967
+    texture a3b6edca4983d7cfb6e7ebcd485170f9
+    base_color 1 1 1 1
+  Spin
+    axis 0 -1 0
+    radians_per_second 1
+
+entity ce259e0392838069
+  parent 0848b8daae95c876
+  Name
+    value "Cesium_Milk_Truck#0"
+  Transform
+    translation 0 0 0
+    rotation 0 0 0 1
+    scale 1 1 1
+  MeshRenderer
+    mesh c8f9a3d07a5393ef1ccad461163accd6
+    texture a3b6edca4983d7cfb6e7ebcd485170f9
+    base_color 1 1 1 1
+
+entity d237d3ad259f5d72
+  parent 0848b8daae95c876
+  Name
+    value "Cesium_Milk_Truck#1"
+  Transform
+    translation 0 0 0
+    rotation 0 0 0 1
+    scale 1 1 1
+  MeshRenderer
+    mesh e9099fb777b25e3c7cd02858c0051045
+    texture 00000000000000000000000000000000
+    base_color 0 0.0405063 0.0212407 1
+
+entity e6e8b8c7c9b04060
+  parent 6d2d6a081fcd0379
+  Name
+    value "Yup2Zup"
+  Transform
+    translation 0 0 0
+    rotation 0.49999997 -0.5 0.5 0.49999997
+    scale 1 1 1
+
+entity f6af6d72a5db6744
+  parent 0848b8daae95c876
+  Name
+    value "Node"
+  Transform
+    translation 1.43267 0 -0.427722
+    rotation 0 0 0 1
+    scale 1 1 1
+
+entity fcdccac2008304d3
+  Name
+    value "Camera"
+  Transform
+    translation 0 7.0000005 13.000001
+    rotation -0.22975296 0 -0 0.9732491
+    scale 1 1 1
+  Camera
+    fov_y_radians 1.0472
+    z_near 0.1
+    z_far 1000

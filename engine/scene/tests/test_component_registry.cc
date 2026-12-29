@@ -16,11 +16,12 @@ namespace {
 TEST_CASE("components are listed in registration order") {
     register_components();
     const auto types = component_types();
-    REQUIRE(types.size() >= 4);
+    REQUIRE(types.size() >= 5);
     CHECK(types[0].info->name == "Name");
     CHECK(types[1].info->name == "Transform");
     CHECK(types[2].info->name == "MeshRenderer");
     CHECK(types[3].info->name == "Camera");
+    CHECK(types[4].info->name == "Script");
     const auto count = types.size();
     register_components();
     CHECK(component_types().size() == count);
@@ -73,6 +74,7 @@ TEST_CASE("fields carry the hints the inspector needs") {
     CHECK(find_component_type("MeshRenderer")->info->find_field("base_color")->hint == "color");
     CHECK(find_component_type("MeshRenderer")->info->find_field("mesh")->hint == "asset:mesh");
     CHECK(find_component_type("MeshRenderer")->info->find_field("texture")->hint == "asset:texture");
+    CHECK(find_component_type("Script")->info->find_field("script")->hint == "asset:script");
 }
 
 TEST_CASE("a component from outside the engine joins the list") {
@@ -85,4 +87,13 @@ TEST_CASE("a component from outside the engine joins the list") {
     CHECK(static_cast<Spinner*>(spinner->add(world, e))->speed == 2.0f);
     CHECK(world.has<Spinner>(e));
     CHECK(spinner->info->find_field("speed") != nullptr);
+}
+
+TEST_CASE("a component type compiled into another library gets the same id") {
+    const u32 id = component_id<Camera>();
+    // What component_id<Camera>() does there: the same type, but another copy of its tag.
+    const char tag = 0;
+    const TypeKey key{type_key<Camera>().name, &tag};
+    const scene::detail::ComponentInfo info{.size = sizeof(Camera), .align = alignof(Camera)};
+    CHECK(scene::detail::register_component(key, info) == id);
 }

@@ -61,6 +61,7 @@ namespace ge {
 
         // No client API: the window owns no graphics context. Vulkan attaches its own surface (M3).
         glfwWindowHint(GLFW_CLIENT_API, GLFW_NO_API);
+        glfwWindowHint(GLFW_VISIBLE, config.visible ? GLFW_TRUE : GLFW_FALSE);
 
         GLFWwindow* handle = glfwCreateWindow(config.width, config.height, config.title.c_str(), nullptr, nullptr);
         if (handle == nullptr) {

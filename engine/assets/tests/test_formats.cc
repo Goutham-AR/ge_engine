@@ -54,6 +54,14 @@ namespace {
     void patch_u32(std::vector<std::byte>& bytes, std::size_t offset, u32 value) {
         std::memcpy(bytes.data() + offset, &value, sizeof(value));
     }
+
+    SceneText sample_world() {
+        SceneText world;
+        world.entities.push_back(
+            {.id = 1, .components = {{.type = "Health", .fields = {{.name = "points", .value = "4.5"}}}}});
+        world.entities.push_back({.id = 2, .parent = 1, .components = {{.type = "Tag"}}});
+        return world;
+    }
 }  // namespace
 
 TEST_CASE("mesh, texture and scene round-trip through serialize") {
@@ -155,6 +163,29 @@ TEST_CASE("invalid content is rejected") {
     CHECK(deserialize_scene(serialize(long_name)).error().code == ErrorCode::InvalidArgument);
 }
 
+TEST_CASE("a world round-trips with its fields as text") {
+    const auto read = deserialize_world(serialize(sample_world()));
+    REQUIRE(read.has_value());
+    CHECK(write_scene_text(*read) == write_scene_text(sample_world()));
+    REQUIRE(read->entities.size() == 2);
+    CHECK(read->entities[1].parent == 1);
+    CHECK(read->entities[0].components.at(0).fields.at(0).value == "4.5");
+}
+
+TEST_CASE("a damaged world is rejected") {
+    auto bytes = serialize(sample_world());
+    bytes.resize(bytes.size() / 2);
+    CHECK(deserialize_world(bytes).error().code == ErrorCode::InvalidArgument);
+}
+
+TEST_CASE("a script round-trips, even an empty one") {
+    const auto read = deserialize_script(serialize(ScriptData{.name = "scripts/a.ts", .code = "let a = 1;\n"}));
+    REQUIRE(read.has_value());
+    CHECK(read->name == "scripts/a.ts");
+    CHECK(read->code == "let a = 1;\n");
+    CHECK(deserialize_script(serialize(ScriptData{.name = "e.ts"})).value().code.empty());
+}
+
 TEST_CASE("texture dimensions that overflow the byte count are rejected") {
     // 2^31 x 2^31 x 4 bytes is exactly 2^64, which wraps to 0 in 64-bit arithmetic: with no pixel bytes
     // in the file, a naive size check would accept it.
@@ -175,7 +206,8 @@ TEST_CASE("zero-sized and oversized textures are rejected") {
 }
 
 TEST_CASE("every format rejects a flipped magic byte and version 2") {
-    for (const auto& bytes : {serialize(sample_mesh()), serialize(sample_texture()), serialize(sample_scene())}) {
+    for (const auto& bytes : {serialize(sample_mesh()), serialize(sample_texture()), serialize(sample_scene()),
+                              serialize(ScriptData{.name = "a.ts", .code = "1;"}), serialize(sample_world())}) {
         auto flipped = bytes;
         flipped[1] = std::byte{'?'};
         auto versioned = bytes;
@@ -184,6 +216,8 @@ TEST_CASE("every format rejects a flipped magic byte and version 2") {
             CHECK_FALSE(deserialize_mesh(candidate).has_value());
             CHECK_FALSE(deserialize_texture(candidate).has_value());
             CHECK_FALSE(deserialize_scene(candidate).has_value());
+            CHECK_FALSE(deserialize_world(candidate).has_value());
+            CHECK_FALSE(deserialize_script(candidate).has_value());
         }
     }
 }

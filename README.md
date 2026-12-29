@@ -1,12 +1,13 @@
 # g_engine
 
-A 3D game engine written from scratch in C++23, with a Vulkan renderer, an archetype ECS, an asset cooker and an editor.
+A 3D game engine written from scratch in C++23, with a Vulkan renderer, an archetype ECS, an asset cooker and an
+editor. Games are written in C++ and TypeScript.
 
 ![The g_engine editor: scene hierarchy on the left, 3D viewport in the middle, inspector on the right](docs/images/editor.png)
 
-> **Status: early development (0.1.0).** The engine renders cooked glTF scenes, and the editor can build, edit, save and
-> reopen them. You cannot make a game with it yet: there is no gameplay code, scripting, physics or audio. It runs on
-> macOS (Apple Silicon) only. See the [roadmap](#roadmap).
+> **Status: early development (0.1.0).** You can build a scene in the editor, give it behaviour in C++ and TypeScript, and
+> package it as a macOS app. A game cannot read the keyboard or mouse yet, there is no physics or audio, and the renderer
+> is basic. It runs on macOS (Apple Silicon) only. See the [roadmap](#roadmap).
 
 ## What works today
 
@@ -17,6 +18,14 @@ A 3D game engine written from scratch in C++23, with a Vulkan renderer, an arche
 - An inspector generated from component reflection data, so a newly registered component needs no UI code
 - New, open and save scenes, with a prompt before unsaved changes are lost
 
+**Games**
+
+- **Scripts** in TypeScript, attached to entities with a component. They read and change components, with type
+  declarations generated from the engine's and the game's own components
+- **C++ game modules:** a shared library with a game's components and systems, loaded by the player and the editor
+- **Player:** runs a cooked game, without any editor code
+- **Packaging:** one CMake function builds a signed `.app` that runs without the Vulkan SDK
+
 **Engine**
 
 - **Rendering layer (RHI):** API-neutral interface with a Vulkan 1.3 backend: dynamic rendering, synchronization2,
@@ -24,7 +33,7 @@ A 3D game engine written from scratch in C++23, with a Vulkan renderer, an arche
 - **Renderer:** a deliberately minimal forward pass (one light, textures, base colour, reverse-Z depth). PBR and shadows
   come later
 - **Scene:** archetype ECS with contiguous component columns, a transform hierarchy, and a readable text scene format
-- **Assets:** a command-line cooker that turns glTF and PNG files into binary assets, referenced by GUID
+- **Assets:** a command-line cooker that turns glTF, PNG, scene and TypeScript files into binary assets, referenced by GUID
 - **Core:** in-house math library, reflection, logging, and `std::expected` errors instead of exceptions in engine APIs
 - **Shaders:** written in Slang and compiled to SPIR-V at build time
 
@@ -33,7 +42,11 @@ A 3D game engine written from scratch in C++23, with a Vulkan renderer, an arche
 | Inspector | Delete prompt |
 |---|---|
 | <img src="docs/images/inspector.png" width="380" alt="Inspector with the mesh dropdown open, listing the cooked meshes"> | <img src="docs/images/delete_prompt.png" width="600" alt="Prompt: Delete Red truck and its 9 descendants?"> |
-| Mesh and texture fields list the cooked assets | Deleting an entity that has children asks first |
+| Mesh, texture and script fields list the cooked assets | Deleting an entity that has children asks first |
+
+The sample game as a packaged app. A TypeScript script drives the truck and a C++ component turns its wheels:
+
+<img src="docs/images/sample_app.png" width="600" alt="The sample app's window with the milk truck driving in a circle">
 
 The sandbox demos, from first triangle to a full scene:
 
@@ -51,7 +64,8 @@ The sandbox demos, from first triangle to a full scene:
 - [Vulkan SDK](https://vulkan.lunarg.com/sdk/home#mac) 1.4.370.0, which provides MoltenVK, the validation layers and the
   Slang compiler
 
-All other dependencies are git submodules.
+The other dependencies are git submodules, except [esbuild](https://esbuild.github.io), which compiles the scripts: CMake
+downloads a pinned version and checks its hash. To use your own copy, configure with `-DGE_ESBUILD=<path>`.
 
 ### Build
 
@@ -68,6 +82,7 @@ cmake --build --preset dev-debug
 
 ```sh
 ./build/dev-debug/editor/editor
+open ./build/dev-debug/games/sample/sample.app
 ./build/dev-debug/sandbox/scene_viewer/scene_viewer
 ```
 
@@ -91,7 +106,13 @@ To get something on screen, choose **Scene > Add Cooked Scene > CesiumMilkTruck.
 You can also open a scene, or use a different folder of cooked assets, from the command line:
 
 ```sh
-./build/dev-debug/editor/editor [--assets <cooked-dir>] [file.scene]
+./build/dev-debug/editor/editor [--assets <cooked-dir>] [--module <game-module>] [file.scene]
+```
+
+A scene that uses a game's own C++ components needs that game's module:
+
+```sh
+./build/dev-debug/editor/editor --module build/dev-debug/games/sample/sample.so games/sample/assets/main.scene
 ```
 
 To use your own models, cook a folder of glTF and PNG files, then pass the output folder to `--assets`:
@@ -118,12 +139,62 @@ entity bd4df9535088a8cd
     z_far 1000
 ```
 
+## Making a game
+
+`games/sample` is a complete, small example. A game is a folder in `games` with assets, C++ code and a `CMakeLists.txt`,
+added to `games/CMakeLists.txt`:
+
+```cmake
+ge_add_game(sample
+    TITLE "Sample"
+    IDENTIFIER dev.gengine.sample
+    ASSETS assets
+    SCENE main.scene
+    SOURCES src/sample.cc
+)
+```
+
+Building it makes `sample.app`. After changing a scene or a script, build again; the running editor and app do not reload
+files yet.
+
+**Scripts** are TypeScript files in the assets folder. The default export is a class. Every entity whose `Script` component
+names the file gets its own instance:
+
+```ts
+import { type Entity, type Script } from "gengine";
+
+export default class Rise implements Script {
+    private height = 0;
+
+    constructor(private readonly entity: Entity) {}
+
+    update(dt: number): void {
+        this.height += dt;
+        this.entity.set("Transform", { translation: { x: 0, y: this.height, z: 0 } });
+    }
+}
+```
+
+The build does not check types; your code editor does, or `npx -p typescript tsc -p games/sample`. If you add a C++
+component, regenerate the declarations with `cmake --build --preset dev-debug --target sample_types`.
+
+**C++ code** registers components and updates them, in a class derived from
+[`GameModule`](engine/runtime/include/gengine/runtime/game_module.hh). See
+[`sample.cc`](games/sample/src/sample.cc). The module must be built with the same preset as the program that loads it.
+
+The app is signed for local use only. To give it to others you need an Apple Developer ID and notarization.
+
 ## How it fits together
 
 ```mermaid
 flowchart TD
     editor --> runtime
+    player --> runtime
     sandbox --> runtime
+    game[game module] -.->|loaded by| player
+    game -.->|loaded by| editor
+    runtime --> scripting
+    scripting --> scene
     runtime --> scene
     runtime --> renderer
     scene --> assets
@@ -147,9 +218,12 @@ added behind the same interface.
 | `engine/assets` | Cooked asset formats and loading |
 | `engine/renderer` | Draws a render world |
 | `engine/scene` | ECS, components, hierarchy, scene files |
-| `engine/runtime` | Application loop, and the bridge from scene to renderer |
+| `engine/scripting` | Runs scripts in QuickJS, and writes their type declarations |
+| `engine/runtime` | Application loop, game modules, and the bridge from scene to renderer |
 | `editor` | The editor |
-| `tools` | `asset_cooker`, and `vk_caps`, which checks whether a GPU supports what the engine needs |
+| `player` | Runs a cooked game |
+| `games/sample` | The sample game, and the assets that the editor and `scene_viewer` use |
+| `tools` | `asset_cooker`; `bindgen`, which writes the script type declarations; and `vk_caps`, which checks whether a GPU supports what the engine needs |
 | `sandbox` | Small demos |
 | `external` | Third-party submodules |
 
@@ -186,8 +260,8 @@ Tracy 0.15.1 profiler to a running program.
 - [x] Vulkan rendering layer
 - [x] ECS, reflection, asset cooker, glTF scenes
 - [x] Editor shell and scene files
-- [ ] **Next:** C++ game module, TypeScript scripting, standalone player, macOS `.app` packaging
-- [ ] Renderer: render graph, PBR, image-based lighting, shadows, HDR and bloom
+- [x] C++ game module, TypeScript scripting, standalone player, macOS `.app` packaging
+- [ ] **Next:** Renderer: render graph, PBR, image-based lighting, shadows, HDR and bloom
 - [ ] Core: parallel systems, asset hot reload, binary scenes, gamepads
 - [ ] Gameplay: physics (Jolt), audio (miniaudio), skeletal animation
 - [ ] Editor: gizmos, undo/redo, asset browser, play in editor, prefabs
@@ -207,13 +281,15 @@ Windows and Linux ports are planned after v1.0.
 | [Vulkan Memory Allocator](https://github.com/GPUOpen-LibrariesAndSDKs/VulkanMemoryAllocator) | GPU memory | MIT |
 | [cgltf](https://github.com/jkuhlmann/cgltf) | glTF import | MIT |
 | [stb](https://github.com/nothings/stb) | PNG import | MIT or public domain |
+| [QuickJS-ng](https://github.com/quickjs-ng/quickjs) | Running scripts | MIT |
+| [esbuild](https://github.com/evanw/esbuild) (build tool, downloaded) | TypeScript to JavaScript | MIT |
 | [Tracy](https://github.com/wolfpld/tracy) | Profiling | BSD-3-Clause |
 | [doctest](https://github.com/doctest/doctest) | Tests | MIT |
 
 The truck in the demos and screenshots is the Cesium Milk Truck from the
 [glTF Sample Assets](https://github.com/KhronosGroup/glTF-Sample-Assets), © 2017 Cesium,
 [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/legalcode). Its texture was converted to PNG, and the editor
-screenshots show tinted copies. Details are in [its licence note](sandbox/scene_viewer/assets/LICENSE.md).
+screenshots show tinted copies. Details are in [its licence note](games/sample/assets/LICENSE.md).
 
 ## Licence
 

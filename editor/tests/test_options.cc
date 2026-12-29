@@ -29,6 +29,11 @@ TEST_CASE("options") {
         CHECK(both->assets_dir == "dir");
         CHECK(both->scene == "a.scene");
     }
+    const auto module = parse({"--module", "game.so", "a.scene"});
+    REQUIRE(module.has_value());
+    CHECK(module->module == "game.so");
+    CHECK(module->scene == "a.scene");
+    CHECK(none->module.empty());
     const auto help = parse({"--help"});
     REQUIRE(help.has_value());
     CHECK(help->help);
@@ -43,6 +48,7 @@ TEST_CASE("bad options are refused with the reason") {
     };
     refused({"--assets"}, "--assets");
     refused({"--assets", ""}, "--assets");
+    refused({"--module"}, "--module needs a file");
     refused({"--colour"}, "--colour");
     refused({"a.scene", "b.scene"}, "b.scene");
 }

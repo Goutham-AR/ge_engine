@@ -1,0 +1,14 @@
+{
+    // For editors and `npx tsc`, which check types. The build only removes them (with esbuild).
+    "compilerOptions": {
+        "target": "ES2023",
+        "lib": ["ES2023"],
+        "module": "ESNext",
+        "moduleResolution": "Bundler",
+        "types": [],
+        "strict": true,
+        "isolatedModules": true,
+        "noEmit": true
+    },
+    "include": ["assets/**/*.ts", "types/**/*.d.ts"]
+}
