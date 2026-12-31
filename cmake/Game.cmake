@@ -77,7 +77,7 @@ function(ge_add_game name)
             "-DDRIVER=${driver}" "-DLICENSES=${licenses}" "-DMIN_MACOS=${CMAKE_OSX_DEPLOYMENT_TARGET}" -P "${script}"
         COMMAND ${CMAKE_COMMAND} -E touch "${stamp}"
         DEPENDS ${asset_files} ${shader_files} ${GE_ASSET_COOKER} "${GE_ESBUILD}" player player_shaders
-            ${name}_module "${script}" ${GE_MOLTENVK}
+            ${name}_module "${script}" ${driver}
         JOB_POOL ge_cook
         COMMENT "Packaging ${name}.app"
         VERBATIM)
