@@ -35,7 +35,7 @@ namespace ge::scripting {
             return Entity{.index = static_cast<u32>(bits), .generation = static_cast<u32>(bits >> 32U)};
         }
 
-        enum class Query { Down, Pressed, Released };
+        enum class Query : std::uint8_t { Down, Pressed, Released };
 
         class QuickJsRuntime final : public ScriptRuntime {
         public:

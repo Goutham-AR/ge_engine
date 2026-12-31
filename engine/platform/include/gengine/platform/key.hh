@@ -7,7 +7,7 @@ namespace ge {
     // without GLFW's headers ever appearing in engine-facing code (see key_codes.cc static_asserts).
     enum class Key : std::int16_t {
         Unknown = -1,
-#define GE_KEY(name, code) name = code,
+#define GE_KEY(name, code) name = (code),
 #include "gengine/platform/keys.inc"
 #undef GE_KEY
     };
