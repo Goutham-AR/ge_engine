@@ -17,6 +17,7 @@
 #include "gengine/core/error.hh"
 #include "gengine/core/guid.hh"
 #include "gengine/core/types.hh"
+#include "gengine/platform/input.hh"
 #include "gengine/scene/world.hh"
 
 namespace ge::scripting {
@@ -44,7 +45,7 @@ namespace ge::scripting {
         // Creates missing instances, drops those whose entity or component is gone, and updates all others. Always pass
         // the same world, and not while iterating over it.
         // Returns what went wrong. A failed instance is not updated again, so each failure is returned once.
-        virtual std::vector<std::string> update(scene::World& world, f32 dt) = 0;
+        virtual std::vector<std::string> update(scene::World& world, f32 dt, const InputState& input) = 0;
     };
 
     Result<std::unique_ptr<ScriptRuntime>> create_script_runtime(const ScriptRuntimeConfig& config = {});

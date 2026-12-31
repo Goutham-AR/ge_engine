@@ -8,6 +8,48 @@ declare module "gengine" {
     /** The id of an asset: 32 lowercase hex digits, all 0 for none. */
     export type Guid = string;
 
+    export type Key =
+        | "Space" | "Apostrophe" | "Comma" | "Minus" | "Period" | "Slash" | "Digit0" | "Digit1"
+        | "Digit2" | "Digit3" | "Digit4" | "Digit5" | "Digit6" | "Digit7" | "Digit8" | "Digit9"
+        | "Semicolon" | "Equal" | "A" | "B" | "C" | "D" | "E" | "F"
+        | "G" | "H" | "I" | "J" | "K" | "L" | "M" | "N"
+        | "O" | "P" | "Q" | "R" | "S" | "T" | "U" | "V"
+        | "W" | "X" | "Y" | "Z" | "LeftBracket" | "Backslash" | "RightBracket" | "GraveAccent"
+        | "World1" | "World2" | "Escape" | "Enter" | "Tab" | "Backspace" | "Insert" | "Delete"
+        | "Right" | "Left" | "Down" | "Up" | "PageUp" | "PageDown" | "Home" | "End"
+        | "CapsLock" | "ScrollLock" | "NumLock" | "PrintScreen" | "Pause" | "F1" | "F2" | "F3"
+        | "F4" | "F5" | "F6" | "F7" | "F8" | "F9" | "F10" | "F11"
+        | "F12" | "F13" | "F14" | "F15" | "F16" | "F17" | "F18" | "F19"
+        | "F20" | "F21" | "F22" | "F23" | "F24" | "F25" | "Kp0" | "Kp1"
+        | "Kp2" | "Kp3" | "Kp4" | "Kp5" | "Kp6" | "Kp7" | "Kp8" | "Kp9"
+        | "KpDecimal" | "KpDivide" | "KpMultiply" | "KpSubtract" | "KpAdd" | "KpEnter" | "KpEqual" | "LeftShift"
+        | "LeftControl" | "LeftAlt" | "LeftSuper" | "RightShift" | "RightControl" | "RightAlt" | "RightSuper" | "Menu";
+
+    export type MouseButton =
+        | "Left" | "Right" | "Middle";
+
+    /** The current frame, available in script constructors and update. Names are case-sensitive. */
+    export const input: {
+        /** True while the key is held. */
+        isDown(key: Key): boolean;
+        /** True if the key went down this frame. */
+        wasPressed(key: Key): boolean;
+        /** True if the key went up this frame. */
+        wasReleased(key: Key): boolean;
+        /** True while the button is held. */
+        mouseButtonDown(button: MouseButton): boolean;
+        /** True if the button went down this frame. */
+        mouseButtonPressed(button: MouseButton): boolean;
+        /** True if the button went up this frame. */
+        mouseButtonReleased(button: MouseButton): boolean;
+        /** Window points from the top left, unbounded while captured. */
+        mousePosition(): { x: number; y: number };
+        /** Movement this frame in points, positive right and down. */
+        mouseDelta(): { x: number; y: number };
+        /** Total horizontal and vertical scroll offsets this frame. */
+        scrollDelta(): { x: number; y: number };
+    };
+
     export interface Components {
         Name: { value: string };
         Transform: { translation: Vec3; rotation: Quat; scale: Vec3 };

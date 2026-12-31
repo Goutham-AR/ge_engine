@@ -208,3 +208,31 @@ TEST_CASE("games that cannot be loaded") {
         CHECK(load_error(folder).contains("hero.ts"));
     }
 }
+
+TEST_CASE("the game passes the same input to the module and script") {
+    const GameFolder folder;
+    folder.script(R"(
+        import { input } from "gengine";
+        export default class {
+            constructor(entity) {
+                this.entity = entity;
+                this.forward = input.isDown("W");
+            }
+            update() {
+                const c = this.entity.get("TestCounter");
+                if (this.forward && c.forward && c.clicked && input.mouseButtonPressed("Left")) {
+                    this.entity.set("TestCounter", { note: "shared" });
+                }
+            }
+        }
+    )");
+    const auto game = Game::load(folder.path());
+    REQUIRE(game.has_value());
+    InputState input;
+    input.set_key(Key::W, true);
+    input.set_mouse_button(MouseButton::Left, true);
+    (*game)->fixed_update(0.1f, input);
+    (*game)->update(0.1f, input);
+    CHECK((*game)->script_errors() == 0);
+    CHECK((*game)->world().get<TestCounter>(hero(**game))->note == "shared");
+}

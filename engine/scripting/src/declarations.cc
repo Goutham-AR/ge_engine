@@ -3,6 +3,8 @@
 #include <format>
 #include <string_view>
 
+#include "input_names.hh"
+
 namespace ge::scripting {
     namespace {
         constexpr std::string_view kHead =
@@ -15,6 +17,30 @@ declare module "gengine" {
     export interface Quat { x: number; y: number; z: number; w: number }
     /** The id of an asset: 32 lowercase hex digits, all 0 for none. */
     export type Guid = string;
+
+)";
+        constexpr std::string_view kInput =
+            R"(    /** The current frame, available in script constructors and update. Names are case-sensitive. */
+    export const input: {
+        /** True while the key is held. */
+        isDown(key: Key): boolean;
+        /** True if the key went down this frame. */
+        wasPressed(key: Key): boolean;
+        /** True if the key went up this frame. */
+        wasReleased(key: Key): boolean;
+        /** True while the button is held. */
+        mouseButtonDown(button: MouseButton): boolean;
+        /** True if the button went down this frame. */
+        mouseButtonPressed(button: MouseButton): boolean;
+        /** True if the button went up this frame. */
+        mouseButtonReleased(button: MouseButton): boolean;
+        /** Window points from the top left, unbounded while captured. */
+        mousePosition(): { x: number; y: number };
+        /** Movement this frame in points, positive right and down. */
+        mouseDelta(): { x: number; y: number };
+        /** Total horizontal and vertical scroll offsets this frame. */
+        scrollDelta(): { x: number; y: number };
+    };
 
     export interface Components {
 )";
@@ -49,6 +75,15 @@ declare var console: {
 };
 )";
 
+        void append_names(std::string& out, std::string_view type, const auto& names) {
+            out += std::format("    export type {} =", type);
+            for (std::size_t i = 0; i < names.size(); ++i) {
+                if (i % 8 == 0) out += "\n       ";
+                out += std::format(" | \"{}\"", names[i].name);
+            }
+            out += ";\n\n";
+        }
+
         std::string_view type_name(FieldKind kind) {
             switch (kind) {
                 case FieldKind::F32:
@@ -73,6 +108,9 @@ declare var console: {
 
     std::string script_declarations(std::span<const scene::ComponentType> components) {
         std::string out{kHead};
+        append_names(out, "Key", kKeys);
+        append_names(out, "MouseButton", kMouseButtons);
+        out += kInput;
         for (const scene::ComponentType& component : components) {
             const TypeInfo& info = *component.info;
             // Only a name with "::" is not a valid property name.

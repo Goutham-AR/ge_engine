@@ -62,6 +62,7 @@ namespace ge::scripting {
     // Describes and clears the pending exception.
     std::string take_exception(JSContext* context);
 
+    JSValue point_to_js(JSContext* context, double x, double y);
     JSValue to_js(JSContext* context, const FieldValue& value);
     // label ("Transform.scale") is for the error. Empty with a TypeError pending if the value does not fit the field.
     std::optional<FieldValue> from_js(JSContext* context, FieldKind kind, JSValueConst value, std::string_view label);

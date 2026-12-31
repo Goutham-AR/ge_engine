@@ -4,7 +4,7 @@ ge_add_module(scripting
         src/declarations.cc
         src/quickjs_runtime.cc
         src/quickjs_values.cc
-    PUBLIC_DEPS gengine::scene gengine::core
+    PUBLIC_DEPS gengine::platform gengine::scene gengine::core
     PRIVATE_DEPS ge_quickjs
 )
 

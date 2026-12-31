@@ -6,6 +6,7 @@
 #include <format>
 #include <optional>
 #include <span>
+#include <type_traits>
 #include <unordered_map>
 #include <unordered_set>
 #include <utility>
@@ -14,6 +15,7 @@
 #include "gengine/scene/component_registry.hh"
 #include "gengine/scene/components.hh"
 #include "gengine/scripting/script_runtime.hh"
+#include "input_names.hh"
 #include "quickjs_values.hh"
 
 namespace ge::scripting {
@@ -33,6 +35,8 @@ namespace ge::scripting {
             return Entity{.index = static_cast<u32>(bits), .generation = static_cast<u32>(bits >> 32U)};
         }
 
+        enum class Query { Down, Pressed, Released };
+
         class QuickJsRuntime final : public ScriptRuntime {
         public:
             explicit QuickJsRuntime(const ScriptRuntimeConfig& config) : config_(config) {}
@@ -45,7 +49,7 @@ namespace ge::scripting {
             Result<void> init();
             Result<void> load(const Guid& guid, std::string_view name, std::string_view code) override;
             [[nodiscard]] bool loaded(const Guid& guid) const override { return modules_.contains(guid); }
-            std::vector<std::string> update(World& world, f32 dt) override;
+            std::vector<std::string> update(World& world, f32 dt, const InputState& input) override;
 
         private:
             struct Module {
@@ -68,6 +72,10 @@ namespace ge::scripting {
             }
 
             // The functions that scripts call.
+            template <const auto& Names, Query query>
+            static JSValue js_button(JSContext* context, JSValueConst self, int argc, JSValueConst* argv);
+            template <auto X, auto Y>
+            static JSValue js_point(JSContext* context, JSValueConst self, int argc, JSValueConst* argv);
             static JSValue js_get(JSContext* context, JSValueConst self, int argc, JSValueConst* argv);
             static JSValue js_set(JSContext* context, JSValueConst self, int argc, JSValueConst* argv);
             static JSValue js_has(JSContext* context, JSValueConst self, int argc, JSValueConst* argv);
@@ -107,7 +115,8 @@ namespace ge::scripting {
             Clock::time_point deadline_;
             bool timed_out_ = false;
             bool stopped_ = false;
-            World* world_ = nullptr;  // only during update()
+            const InputState* input_ = nullptr;  // only during update()
+            World* world_ = nullptr;             // only during update()
             std::unordered_map<Guid, Module> modules_;
             std::unordered_map<void*, Instance> instances_;  // by packed entity
             std::vector<Rejection> rejections_;
@@ -148,7 +157,8 @@ namespace ge::scripting {
             JS_SetClassProto(context_, entity_class_, prototype);
 
             JSModuleDef* module = JS_NewCModule(context_, "gengine", init_module);
-            if (module == nullptr || JS_AddModuleExport(context_, module, "findEntity") < 0) {
+            if (module == nullptr || JS_AddModuleExport(context_, module, "findEntity") < 0 ||
+                JS_AddModuleExport(context_, module, "input") < 0) {
                 return make_error(ErrorCode::PlatformError, "cannot create the gengine module: {}",
                                   take_exception(context_));
             }
@@ -171,8 +181,57 @@ namespace ge::scripting {
         }
 
         int QuickJsRuntime::init_module(JSContext* context, JSModuleDef* module) {
-            return JS_SetModuleExport(context, module, "findEntity",
-                                      JS_NewCFunction(context, js_find_entity, "findEntity", 1));
+            if (JS_SetModuleExport(context, module, "findEntity",
+                                   JS_NewCFunction(context, js_find_entity, "findEntity", 1)) < 0) {
+                return -1;
+            }
+            auto& runtime = from(context);
+            const JSValue input = JS_NewObject(context);
+            if (JS_IsException(input)) return -1;
+            runtime.add_function(input, "isDown", js_button<kKeys, Query::Down>, 1);
+            runtime.add_function(input, "wasPressed", js_button<kKeys, Query::Pressed>, 1);
+            runtime.add_function(input, "wasReleased", js_button<kKeys, Query::Released>, 1);
+            runtime.add_function(input, "mouseButtonDown", js_button<kMouseButtons, Query::Down>, 1);
+            runtime.add_function(input, "mouseButtonPressed", js_button<kMouseButtons, Query::Pressed>, 1);
+            runtime.add_function(input, "mouseButtonReleased", js_button<kMouseButtons, Query::Released>, 1);
+            runtime.add_function(input, "mousePosition", js_point<&InputState::mouse_x, &InputState::mouse_y>, 0);
+            runtime.add_function(input, "mouseDelta", js_point<&InputState::mouse_delta_x, &InputState::mouse_delta_y>,
+                                 0);
+            runtime.add_function(input, "scrollDelta",
+                                 js_point<&InputState::scroll_delta_x, &InputState::scroll_delta_y>, 0);
+            return JS_SetModuleExport(context, module, "input", input);
+        }
+
+        template <const auto& Names, Query query>
+        JSValue QuickJsRuntime::js_button(JSContext* context, JSValueConst /*self*/, int argc, JSValueConst* argv) {
+            const auto* input = from(context).input_;
+            if (input == nullptr) {
+                return throw_type_error(context, "input can only be used from a constructor or update");
+            }
+            const std::span<JSValueConst> args(argv, static_cast<std::size_t>(argc));
+            if (args.empty() || !JS_IsString(args.front())) {
+                return throw_type_error(context, "expected a key or mouse button name");
+            }
+            const auto name = to_text(context, args.front());
+            if (!name) return JS_EXCEPTION;
+            for (const auto& entry : Names) {
+                if (entry.name != *name) continue;
+                if constexpr (query == Query::Down) return JS_NewBool(context, input->is_down(entry.button));
+                if constexpr (query == Query::Pressed) return JS_NewBool(context, input->was_pressed(entry.button));
+                return JS_NewBool(context, input->was_released(entry.button));
+            }
+            constexpr auto kind = std::is_same_v<decltype(Names.front().button), Key> ? "key" : "mouse button";
+            return throw_type_error(context, std::format("unknown {}: {}", kind, *name));
+        }
+
+        template <auto X, auto Y>
+        JSValue QuickJsRuntime::js_point(JSContext* context, JSValueConst /*self*/, int /*argc*/,
+                                         JSValueConst* /*argv*/) {
+            const auto* input = from(context).input_;
+            if (input == nullptr) {
+                return throw_type_error(context, "input can only be used from a constructor or update");
+            }
+            return point_to_js(context, (input->*X)(), (input->*Y)());
         }
 
         int QuickJsRuntime::on_interrupt(JSContext* /*context*/, void* opaque) {
@@ -253,11 +312,12 @@ namespace ge::scripting {
             return {};
         }
 
-        std::vector<std::string> QuickJsRuntime::update(World& world, f32 dt) {
+        std::vector<std::string> QuickJsRuntime::update(World& world, f32 dt, const InputState& input) {
             std::vector<std::string> errors;
             if (stopped_) {
                 return errors;
             }
+            input_ = &input;
             world_ = &world;
             drop_stale_instances();
             // Listed first, because a script may change the world.
@@ -282,6 +342,7 @@ namespace ge::scripting {
             }
             run_pending_jobs(errors);
             report_rejections(errors);
+            input_ = nullptr;
             world_ = nullptr;
             return errors;
         }

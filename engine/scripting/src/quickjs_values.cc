@@ -13,7 +13,8 @@ namespace ge::scripting {
     namespace {
         constexpr std::array<const char*, 4> kAxes{"x", "y", "z", "w"};
 
-        JSValue numbers_to_js(JSContext* context, std::span<const f32> values) {
+        template <typename T, std::size_t N>
+        JSValue numbers_to_js(JSContext* context, const std::array<T, N>& values) {
             JsValue object{context, JS_NewObject(context)};
             for (std::size_t i = 0; i < values.size() && !object.is_exception(); ++i) {
                 if (JS_SetPropertyStr(context, object.get(), kAxes.at(i),
@@ -125,6 +126,8 @@ namespace ge::scripting {
         }
         return describe(context, exception.get());
     }
+
+    JSValue point_to_js(JSContext* context, double x, double y) { return numbers_to_js(context, std::array{x, y}); }
 
     JSValue to_js(JSContext* context, const FieldValue& value) {
         return std::visit(

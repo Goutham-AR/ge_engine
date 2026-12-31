@@ -43,6 +43,7 @@ namespace {
 
     struct Fixture {
         std::unique_ptr<ScriptRuntime> scripts;
+        InputState input;
         World world;
         Entity entity;
         std::vector<std::string> log;
@@ -72,18 +73,18 @@ namespace {
             REQUIRE_MESSAGE(ok.has_value(), ok.error().message);
         }
         static std::string script(std::string_view body) {
-            return "import { findEntity } from \"gengine\";\n"
+            return "import { findEntity, input } from \"gengine\";\n"
                    "export default class T {\n"
                    "constructor(entity) { this.entity = entity; this.n = 0; }\n"
                    "update(dt) { const entity = this.entity;\n" +
                    std::string(body) + "\n}}\n";
         }
         void run(f32 dt = 0.25f) {
-            const auto errors = scripts->update(world, dt);
+            const auto errors = scripts->update(world, dt, input);
             REQUIRE_MESSAGE(errors.empty(), errors.front());
         }
         std::string error() {
-            const auto errors = scripts->update(world, 0.25f);
+            const auto errors = scripts->update(world, 0.25f, input);
             REQUIRE(errors.size() == 1);
             return errors.front();
         }
@@ -234,6 +235,7 @@ TEST_CASE("modules that cannot be loaded") {
     refused("import x from \"other\"; export default class {}", "other");
     refused("import { nothing } from \"gengine\"; nothing(); export default class {}", "nothing");
     refused("await new Promise(() => {}); export default class {}", "await");
+    refused(R"(import { input } from "gengine"; input.mousePosition(); export default class {})", "update");
     refused(R"(import { findEntity } from "gengine"; findEntity("a"); export default class {})", "update");
 }
 
@@ -353,4 +355,44 @@ TEST_CASE("values that try to trick the engine") {
         CHECK(f.error().contains("Error: c"));
         f.run();
     }
+}
+
+TEST_CASE("scripts see the current frame's keyboard, mouse and scroll state") {
+    Fixture f;
+    f.load(R"(
+        const pos = input.mousePosition();
+        const move = input.mouseDelta();
+        const scroll = input.scrollDelta();
+        if (pos.x !== -4 || pos.y !== 3 || input.isDown("W") === false) throw Error("held");
+        if (this.n++ === 0) {
+            if (!input.wasPressed("W") || input.wasReleased("W") || !input.mouseButtonDown("Right")
+                || !input.mouseButtonPressed("Right") || input.mouseButtonReleased("Right")) throw Error("press");
+            if (move.x !== -5 || move.y !== 1 || scroll.x !== 0.25 || scroll.y !== -2) throw Error("delta");
+        } else {
+            if (input.wasPressed("W") || !input.wasReleased("Space") || input.mouseButtonDown("Right")
+                || input.mouseButtonPressed("Right") || !input.mouseButtonReleased("Right")) throw Error("release");
+            if (move.x || move.y || scroll.x || scroll.y) throw Error("reset");
+        }
+    )");
+    f.input.set_key(Key::W, true);
+    f.input.set_key(Key::Space, true);
+    f.input.set_mouse_button(MouseButton::Right, true);
+    f.input.set_mouse_position(1, 2);
+    f.input.apply(MouseMoveEvent{-4, 3});
+    f.input.apply(ScrollEvent{0.25, -2});
+    f.run();
+    f.input.begin_frame();
+    f.input.set_key(Key::Space, false);
+    f.input.set_mouse_button(MouseButton::Right, false);
+    f.run();
+}
+
+TEST_CASE("invalid input names throw descriptive script errors") {
+    Fixture f;
+    f.load(R"(input.isDown("Spcae");)");
+    CHECK(f.error().contains("unknown key: Spcae"));
+    f.load(R"(input.mouseButtonDown("W");)");
+    CHECK(f.error().contains("unknown mouse button: W"));
+    f.load("input.wasPressed();");
+    CHECK(f.error().contains("expected a key"));
 }

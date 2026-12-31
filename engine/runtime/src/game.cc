@@ -145,7 +145,7 @@ namespace ge::runtime {
         if (auto ok = load_new_scripts(); !ok) {
             report(ok.error().message);
         }
-        for (const std::string& error : scripts_->update(world_, dt)) {
+        for (const std::string& error : scripts_->update(world_, dt, input)) {
             report(error);
         }
     }
