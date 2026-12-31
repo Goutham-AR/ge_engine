@@ -45,13 +45,14 @@ namespace ge {
     // Snapshot of input for the current frame. The platform layer feeds it; gameplay code reads it.
     class InputState {
     public:
-        // Call once per frame BEFORE pumping window events: clears the pressed/released edges.
+        // Call once per frame BEFORE pumping window events: clears button edges and deltas.
         void begin_frame();
 
-        // Key, button and move events change the state; the others are ignored.
+        // Key, button, move and scroll events change the state; the others are ignored.
         void apply(const WindowEvent& event);
         void set_key(Key key, bool down);
         void set_mouse_button(MouseButton button, bool down);
+        // Set the baseline without counting a cursor warp as motion.
         void set_mouse_position(double x, double y);
 
         [[nodiscard]] bool is_down(Key key) const;
@@ -64,6 +65,10 @@ namespace ge {
 
         [[nodiscard]] double mouse_x() const { return mouse_x_; }
         [[nodiscard]] double mouse_y() const { return mouse_y_; }
+        [[nodiscard]] double mouse_delta_x() const { return mouse_delta_x_; }
+        [[nodiscard]] double mouse_delta_y() const { return mouse_delta_y_; }
+        [[nodiscard]] double scroll_delta_x() const { return scroll_delta_x_; }
+        [[nodiscard]] double scroll_delta_y() const { return scroll_delta_y_; }
 
     private:
         static constexpr std::size_t kMaxKeys = 512;
@@ -71,7 +76,12 @@ namespace ge {
 
         detail::ButtonSet<kMaxKeys> keys_;
         detail::ButtonSet<kMaxMouseButtons> mouse_buttons_;
+        bool has_position_ = false;
         double mouse_x_ = 0.0;
         double mouse_y_ = 0.0;
+        double mouse_delta_x_ = 0.0;
+        double mouse_delta_y_ = 0.0;
+        double scroll_delta_x_ = 0.0;
+        double scroll_delta_y_ = 0.0;
     };
 }  // namespace ge

@@ -1,13 +1,13 @@
 #pragma once
 
 // A game's C++ code: a shared library that the player and the editor load. It uses the engine's ordinary headers for
-// core, assets and scene, and has no copy of the engine: it finds those functions in the program that loads it.
-// Build one with ge_add_game() (cmake/Game.cmake):
+// core, platform, assets and scene, and has no copy of the engine: it finds those functions in the program that loads
+// it. Build one with ge_add_game() (cmake/Game.cmake):
 //
 //   class Sample final : public ge::runtime::GameModule {
 //   public:
 //       void register_components() override { ge::scene::register_component<Spin>("Spin").field(...); }
-//       void update(ge::scene::World& world, ge::f32 dt) override { ... }
+//       void update(ge::scene::World& world, ge::f32 dt, const ge::InputState& input) override { ... }
 //   };
 //   GE_GAME_MODULE(Sample)
 
@@ -17,11 +17,12 @@
 
 #include "gengine/core/error.hh"
 #include "gengine/core/types.hh"
+#include "gengine/platform/input.hh"
 #include "gengine/scene/world.hh"
 
 namespace ge::runtime {
     // Raise this whenever a class that modules use changes its layout or its virtual functions.
-    inline constexpr u32 kGameModuleVersion = 1;
+    inline constexpr u32 kGameModuleVersion = 2;
 
     // Classes can have another layout in another build, so a module only fits a program built the same way.
     inline constexpr std::string_view kGameModuleBuild = __VERSION__
@@ -50,8 +51,10 @@ namespace ge::runtime {
         virtual void register_components() {}
         // The scene is loaded; nothing has been updated yet.
         virtual void start(scene::World& /*world*/) {}
-        virtual void fixed_update(scene::World& /*world*/, f32 /*dt*/) {}  // constant dt: simulation
-        virtual void update(scene::World& /*world*/, f32 /*dt*/) {}        // once per frame, before the scripts
+        // All fixed steps and the update share this frame's input. Read edges once in update.
+        virtual void fixed_update(scene::World& /*world*/, f32 /*dt*/, const InputState& /*input*/) {}
+        // Once per frame, before the scripts.
+        virtual void update(scene::World& /*world*/, f32 /*dt*/, const InputState& /*input*/) {}
     };
 
     // The module's only entry point. Null if the module does not fit the program.

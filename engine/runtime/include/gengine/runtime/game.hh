@@ -36,9 +36,9 @@ namespace ge::runtime {
         Game(Game&&) = delete;
         Game& operator=(Game&&) = delete;
 
-        void fixed_update(f32 dt);
+        void fixed_update(f32 dt, const InputState& input);
         // The module first, then the scripts. A script that fails is logged and stops; the game goes on.
-        void update(f32 dt);
+        void update(f32 dt, const InputState& input);
 
         [[nodiscard]] const GameConfig& config() const { return config_; }
         [[nodiscard]] scene::World& world() { return world_; }

@@ -1,10 +1,10 @@
 # ge_export_engine(<program>)
 # <program> must link gengine::runtime.
 # Lets an executable load game modules: they find the engine's functions in the program itself. The linker normally
-# drops engine code that the program does not use, so all of core, assets and scene is kept.
+# drops engine code that the program does not use, so all of core, platform, assets and scene is kept.
 function(ge_export_engine target)
     set_target_properties(${target} PROPERTIES ENABLE_EXPORTS ON)
-    foreach(module IN ITEMS core assets scene)
+    foreach(module IN ITEMS core platform assets scene)
         target_link_options(${target} PRIVATE "LINKER:-force_load,$<TARGET_FILE:gengine_${module}>")
     endforeach()
 endfunction()

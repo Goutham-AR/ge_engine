@@ -126,21 +126,21 @@ namespace ge::runtime {
         return result;
     }
 
-    void Game::fixed_update(f32 dt) {
+    void Game::fixed_update(f32 dt, const InputState& input) {
         GE_PROFILE_ZONE("runtime::Game::fixed_update");
         if (module_) {
-            module_->fixed_update(world_, dt);
+            module_->fixed_update(world_, dt, input);
         }
     }
 
-    void Game::update(f32 dt) {
+    void Game::update(f32 dt, const InputState& input) {
         GE_PROFILE_ZONE("runtime::Game::update");
         const auto report = [&](std::string_view error) {
             Log::error("{}", error);
             ++script_errors_;
         };
         if (module_) {
-            module_->update(world_, dt);
+            module_->update(world_, dt, input);
         }
         if (auto ok = load_new_scripts(); !ok) {
             report(ok.error().message);

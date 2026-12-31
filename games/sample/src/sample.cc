@@ -19,7 +19,7 @@ namespace {
                 .field("radians_per_second", &Spin::radians_per_second);
         }
 
-        void update(ge::scene::World& world, ge::f32 dt) override {
+        void update(ge::scene::World& world, ge::f32 dt, const ge::InputState& /*input*/) override {
             world.each<Spin, ge::scene::Transform>([&](ge::scene::Entity, const Spin& spin, ge::scene::Transform& t) {
                 const ge::Quat turn = ge::from_axis_angle(spin.axis, spin.radians_per_second * dt);
                 t.rotation = ge::normalize(t.rotation * turn);

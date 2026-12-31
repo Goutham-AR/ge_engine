@@ -36,10 +36,10 @@ namespace ge::player {
         return {};
     }
 
-    void PlayerApp::on_fixed_update(double dt) { game_->fixed_update(static_cast<f32>(dt)); }
+    void PlayerApp::on_fixed_update(double dt) { game_->fixed_update(static_cast<f32>(dt), window().input()); }
 
     void PlayerApp::on_update(double dt) {
-        game_->update(static_cast<f32>(dt));
+        game_->update(static_cast<f32>(dt), window().input());
         if (config_.frames > 0 && ++frames_ > config_.frames) {
             quit();
         }

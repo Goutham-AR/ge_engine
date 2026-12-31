@@ -112,10 +112,17 @@ TEST_CASE("the module and a script move an entity of a cooked scene") {
     CHECK(counter->note == "from the module");
     CHECK(type_info<TestCounter>() == scene::find_component_type("TestCounter")->info);
 
-    g.fixed_update(0.5f);
-    g.update(0.5f);
-    g.update(0.5f);
+    InputState input;
+    input.set_key(Key::W, true);
+    input.set_mouse_button(MouseButton::Left, true);
+    g.fixed_update(0.5f, input);
+    g.update(0.5f, input);
+    CHECK(counter->forward);
+    CHECK(counter->clicked);
+    input.begin_frame();
+    g.update(0.5f, input);
     counter = g.world().get<TestCounter>(entity);
+    CHECK_FALSE(counter->clicked);
     CHECK(counter->fixed_updates == 1);
     CHECK(counter->updates == 2);
     // y from the module, x and z from the script, which runs after it.
@@ -138,8 +145,8 @@ TEST_CASE("a game needs no module") {
     folder.scene("");
     const auto game = Game::load(folder.path());
     REQUIRE_MESSAGE(game.has_value(), game.error().message);
-    (*game)->fixed_update(0.1f);
-    (*game)->update(0.1f);
+    (*game)->fixed_update(0.1f, {});
+    (*game)->update(0.1f, {});
 }
 
 TEST_CASE("a failing script is logged and counted, and the game goes on") {
@@ -147,8 +154,8 @@ TEST_CASE("a failing script is logged and counted, and the game goes on") {
     folder.script("export default class { update() { throw new Error(\"broken\"); } }");
     const auto game = Game::load(folder.path());
     REQUIRE(game.has_value());
-    (*game)->update(0.1f);
-    (*game)->update(0.1f);
+    (*game)->update(0.1f, {});
+    (*game)->update(0.1f, {});
     CHECK((*game)->script_errors() == 1);
     REQUIRE(folder.log.size() == 1);
     CHECK(folder.log[0].contains("broken"));
@@ -162,11 +169,11 @@ TEST_CASE("a script that is assigned while the game runs is loaded then") {
     REQUIRE(game.has_value());
     const scene::Entity entity = hero(**game);
     (*game)->world().add<scene::Script>(entity, kScript);
-    (*game)->update(0.1f);
+    (*game)->update(0.1f, {});
     CHECK((*game)->world().get<scene::Transform>(entity)->translation.x == 1);
     (*game)->world().get<scene::Script>(entity)->script = Guid{9, 9};
-    (*game)->update(0.1f);
-    (*game)->update(0.1f);
+    (*game)->update(0.1f, {});
+    (*game)->update(0.1f, {});
     CHECK((*game)->script_errors() == 2);  // the asset is missing, so the entity's script is not loaded
 }
 

@@ -94,3 +94,32 @@ TEST_CASE("text, scroll and focus events leave keys and buttons alone") {
     CHECK_FALSE(input.is_down(ge::MouseButton::Left));
     CHECK(input.mouse_y() == 0.0);
 }
+
+TEST_CASE("mouse motion and scrolling accumulate for one frame, even outside the window") {
+    ge::InputState input;
+    input.apply(ge::MouseMoveEvent{10, 20});
+    CHECK(input.mouse_delta_x() == 0);
+    CHECK(input.mouse_delta_y() == 0);
+    input.apply(ge::MouseMoveEvent{12, 17});
+    input.apply(ge::ScrollEvent{0.5, -1});
+    input.apply(ge::MouseMoveEvent{-1.5, 25});
+    input.apply(ge::ScrollEvent{-2, 3});
+    CHECK(input.mouse_delta_x() == -11.5);
+    CHECK(input.mouse_delta_y() == 5);
+    CHECK(input.scroll_delta_x() == -1.5);
+    CHECK(input.scroll_delta_y() == 2);
+
+    input.begin_frame();
+    CHECK(input.mouse_delta_x() == 0);
+    CHECK(input.mouse_delta_y() == 0);
+    CHECK(input.scroll_delta_x() == 0);
+    CHECK(input.scroll_delta_y() == 0);
+    input.apply(ge::MouseMoveEvent{-3, 26});
+    CHECK(input.mouse_delta_x() == -1.5);
+    CHECK(input.mouse_delta_y() == 1);
+
+    input.set_mouse_position(100, 200);
+    input.apply(ge::MouseMoveEvent{101, 198});
+    CHECK(input.mouse_delta_x() == -0.5);
+    CHECK(input.mouse_delta_y() == -1);
+}

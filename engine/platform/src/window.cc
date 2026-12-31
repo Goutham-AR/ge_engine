@@ -78,6 +78,10 @@ namespace ge {
         // The constructor is private, so make_unique cannot be used.
         std::unique_ptr<Window> window(new Window());
         window->handle_ = handle;
+        double initial_x = 0.0;
+        double initial_y = 0.0;
+        glfwGetCursorPos(handle, &initial_x, &initial_y);
+        window->input_.set_mouse_position(initial_x, initial_y);
 
         // Callbacks are plain C function pointers, so we reach the Window through GLFW's user pointer.
         // Captureless lambdas inside a member function may touch private members.
@@ -185,6 +189,11 @@ namespace ge {
 
     void Window::set_cursor_captured(bool captured) {
         glfwSetInputMode(handle_, GLFW_CURSOR, captured ? GLFW_CURSOR_DISABLED : GLFW_CURSOR_NORMAL);
+        // Switching between virtual and window coordinates can move the cursor without a motion event.
+        double x = 0.0;
+        double y = 0.0;
+        glfwGetCursorPos(handle_, &x, &y);
+        input_.set_mouse_position(x, y);
     }
 
     std::string Window::clipboard_text() const {
