@@ -48,8 +48,8 @@ namespace ge::renderer {
             Vec4 base_color;
             u32 vertex_buffer = 0;
             u32 texture = 0;
-            u32 pad0 = 0;
-            u32 pad1 = 0;
+            f32 metallic = 0.0f;
+            f32 roughness = 1.0f;
         };
 
     private:

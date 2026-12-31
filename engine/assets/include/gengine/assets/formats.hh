@@ -28,6 +28,7 @@ namespace ge::assets {
     std::string_view extension(AssetType type);
 
     inline constexpr u32 kFormatVersion = 1;
+    inline constexpr u32 kSceneFormatVersion = 2;  // adds metallic and roughness to each node
     inline constexpr std::size_t kMaxNameLength = 4096;
     inline constexpr u32 kMaxTextureExtent = 16384;
 
@@ -61,6 +62,12 @@ namespace ge::assets {
         Guid mesh;     // null: no mesh
         Guid texture;  // null: untextured
         Vec4 base_color{1.0f, 1.0f, 1.0f, 1.0f};
+        f32 metallic = 0.0f;
+        f32 roughness = 1.0f;
+
+        [[nodiscard]] bool valid_material_factors() const {
+            return metallic >= 0 && metallic <= 1 && roughness >= 0 && roughness <= 1;
+        }
     };
 
     struct SceneData {

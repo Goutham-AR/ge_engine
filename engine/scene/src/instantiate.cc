@@ -20,7 +20,7 @@ namespace ge::scene {
                 world.add<Parent>(e, parent);
             }
             if (node.mesh.valid()) {
-                world.add<MeshRenderer>(e, node.mesh, node.texture, node.base_color);
+                world.add<MeshRenderer>(e, node.mesh, node.texture, node.base_color, node.metallic, node.roughness);
             }
             entities.push_back(e);
         }

@@ -53,7 +53,7 @@ declare module "gengine" {
     export interface Components {
         Name: { value: string };
         Transform: { translation: Vec3; rotation: Quat; scale: Vec3 };
-        MeshRenderer: { mesh: Guid; texture: Guid; base_color: Vec4 };
+        MeshRenderer: { mesh: Guid; texture: Guid; base_color: Vec4; metallic: number; roughness: number };
         Camera: { fov_y_radians: number; z_near: number; z_far: number };
         Script: { script: Guid };
         Spin: { axis: Vec3; radians_per_second: number };

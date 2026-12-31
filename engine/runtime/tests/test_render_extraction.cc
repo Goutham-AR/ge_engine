@@ -21,11 +21,13 @@ namespace {
 
 TEST_CASE("extraction uses the camera's inverse world matrix and a reverse-Z projection") {
     World world;
-    const Entity camera = spawn(world, {0, 1, 5});
+    const Entity camera = spawn(world, {0, 1, 2});
+    world.add<Parent>(camera, spawn(world, {0, 0, 3}));
     world.add<Camera>(camera, 0.9f, 0.2f, 300.0f);
     update_world_transforms(world);
     renderer::RenderWorld out;
     REQUIRE(runtime::extract_render_world(world, 2.0f, out));
+    CHECK(approx_equal(out.camera_position, Vec3{0, 1, 5}));
     CHECK(approx_equal(out.view, translation({0, -1, -5})));
     CHECK(approx_equal(out.projection, perspective_reverse_z(0.9f, 2.0f, 0.2f, 300.0f)));
 }
@@ -46,7 +48,7 @@ TEST_CASE("one render object per mesh entity, with its world matrix and material
     const Entity camera = spawn(world, {0, 0, 5});
     world.add<Camera>(camera);
     const Entity a = spawn(world, {1, 0, 0});
-    world.add<MeshRenderer>(a, Guid{1, 1}, Guid{2, 2}, Vec4{1, 0, 0, 1});
+    world.add<MeshRenderer>(a, Guid{1, 1}, Guid{2, 2}, Vec4{1, 0, 0, 1}, 0.5f, 0.25f);
     const Entity b = spawn(world, {0, 3, 0});
     world.add<Parent>(b, a);
     world.add<MeshRenderer>(b, Guid{3, 3});
@@ -58,6 +60,10 @@ TEST_CASE("one render object per mesh entity, with its world matrix and material
     REQUIRE(out.objects.size() == 2);
     const auto& first = out.objects[0].mesh == Guid{1, 1} ? out.objects[0] : out.objects[1];
     const auto& second = out.objects[0].mesh == Guid{1, 1} ? out.objects[1] : out.objects[0];
+    CHECK(first.metallic == 0.5f);
+    CHECK(first.roughness == 0.25f);
+    CHECK(second.metallic == 0.0f);
+    CHECK(second.roughness == 1.0f);
     CHECK(first.texture == Guid{2, 2});
     CHECK(first.base_color == Vec4{1, 0, 0, 1});
     CHECK(approx_equal(first.world, translation({1, 0, 0})));
@@ -83,11 +89,13 @@ TEST_CASE("objects are extracted without a camera and the view is left alone") {
     world.add<MeshRenderer>(spawn(world, {1, 2, 3}), Guid{1, 1});
     update_world_transforms(world);
     renderer::RenderWorld out;
+    out.camera_position = {0, 0, 7};
     out.view = translation({0, 0, -7});
     out.objects.resize(3);  // stale data from a previous frame
     runtime::extract_render_objects(world, out);
     REQUIRE(out.objects.size() == 1);
     CHECK(out.objects[0].mesh == Guid{1, 1});
     CHECK(approx_equal(out.objects[0].world, translation({1, 2, 3})));
+    CHECK(out.camera_position == Vec3{0, 0, 7});
     CHECK(approx_equal(out.view, translation({0, 0, -7})));
 }

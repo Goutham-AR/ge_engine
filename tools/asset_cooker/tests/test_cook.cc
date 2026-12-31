@@ -107,6 +107,8 @@ TEST_CASE("gltf with a two-node hierarchy and a textured triangle cooks to mesh,
     CHECK(scene->nodes[1].translation == Vec3{0, 2, 0});
     CHECK(scene->nodes[1].texture == read_meta(src.path() / "tex.png").value());
     CHECK(scene->nodes[1].base_color == Vec4{1, 0.5f, 0.25f, 1});
+    CHECK(scene->nodes[1].metallic == 1.0f);
+    CHECK(scene->nodes[1].roughness == 1.0f);
 
     const auto mesh_guid = loader->find("scene.gltf#mesh0", AssetType::Mesh);
     REQUIRE(mesh_guid.has_value());
@@ -121,6 +123,25 @@ TEST_CASE("gltf with a two-node hierarchy and a textured triangle cooks to mesh,
     CHECK(mesh->bounds.max == Vec3{1, 1, 0});
     CHECK(loader->find("tex.png", AssetType::Texture).has_value());
     CHECK(loader->entries().size() == 3);
+}
+
+TEST_CASE("glTF material factors survive cooking and invalid factors fail at import") {
+    const fixtures::TempDir src;
+    const fixtures::TempDir out;
+    fixtures::write_png(src.path() / "tex.png", 2, 2);
+    const auto gltf = replaced(fixtures::gltf({.image_uri = "tex.png"}), R"("baseColorFactor")",
+                               R"("metallicFactor":0.25,"roughnessFactor":0.75,"baseColorFactor")");
+    fixtures::write_text(src.path() / "material.gltf", gltf);
+    REQUIRE(cooker::cook_directory(src.path(), out.path()).errors.empty());
+    auto loader = AssetLoader::open(out.path());
+    REQUIRE(loader.has_value());
+    const auto scene = loader->load_scene(loader->find("material.gltf", AssetType::Scene).value());
+    REQUIRE(scene.has_value());
+    REQUIRE(scene->nodes.size() == 2);
+    CHECK(scene->nodes[1].metallic == 0.25f);
+    CHECK(scene->nodes[1].roughness == 0.75f);
+    fixtures::write_text(src.path() / "material.gltf", replaced(gltf, "0.75", "1.5"));
+    CHECK_FALSE(cooker::cook_directory(src.path(), out.path()).errors.empty());
 }
 
 TEST_CASE("multi-primitive mesh becomes one child node per primitive") {
@@ -144,6 +165,8 @@ TEST_CASE("multi-primitive mesh becomes one child node per primitive") {
     CHECK(first->mesh == loader->find("multi.gltf#mesh0", AssetType::Mesh).value());
     CHECK(second->mesh == loader->find("multi.gltf#mesh1", AssetType::Mesh).value());
     CHECK(first->mesh != second->mesh);
+    CHECK(first->metallic == 1.0f);
+    CHECK(second->roughness == 1.0f);
 }
 
 TEST_CASE("node matrix is decomposed into TRS") {

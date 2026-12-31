@@ -56,6 +56,12 @@ namespace ge::editor {
             std::span<const assets::ManifestEntry> assets;
 
             std::optional<FieldValue> operator()(f32 value) const {
+                if (field.hint == "unit_interval") {
+                    if (ImGui::SliderFloat("##value", &value, 0.0f, 1.0f, "%.3f", ImGuiSliderFlags_AlwaysClamp)) {
+                        return value;
+                    }
+                    return std::nullopt;
+                }
                 if (field.hint == "radians") {
                     f32 shown = degrees(value);
                     return ImGui::DragFloat("##value", &shown, kDragDegrees, 0.0f, 0.0f, "%.2f°")

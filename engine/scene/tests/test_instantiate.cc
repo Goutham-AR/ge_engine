@@ -18,6 +18,8 @@ namespace {
         child.mesh = Guid{5, 6};
         child.texture = Guid{7, 8};
         child.base_color = Vec4{0.5f, 0.5f, 0.5f, 1};
+        child.metallic = 0.25f;
+        child.roughness = 0.5f;
         scene.nodes.push_back(child);
         scene.nodes.push_back(assets::SceneNode{.name = "second_root", .parent = -1, .scale = {3, 3, 3}});
         return scene;
@@ -37,6 +39,8 @@ TEST_CASE("instantiate creates one entity per node with names, transforms and pa
     CHECK(world.get<Parent>(entities[1])->entity == entities[0]);
     const auto* renderer = world.get<MeshRenderer>(entities[1]);
     REQUIRE(renderer != nullptr);
+    CHECK(renderer->metallic == 0.25f);
+    CHECK(renderer->roughness == 0.5f);
     CHECK(renderer->mesh == Guid{5, 6});
     CHECK(renderer->texture == Guid{7, 8});
     CHECK(renderer->base_color == Vec4{0.5f, 0.5f, 0.5f, 1});

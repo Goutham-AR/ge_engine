@@ -1,11 +1,12 @@
-// M4a exit test: cooks a glTF scene at build time, instantiates it into the ECS and renders it through the
-// render-world bridge. Exits 1 on any asset/render error or if Vulkan validation reported errors.
+// Render a cooked glTF scene through the ECS or a procedural material grid with --materials.
+// Exits 1 on any asset/render error or if Vulkan validation reported errors.
 
 #include <algorithm>
 #include <array>
 #include <filesystem>
 #include <memory>
 #include <optional>
+#include <string_view>
 
 #include "gengine/assets/formats.hh"
 #include "gengine/assets/loader.hh"
@@ -27,6 +28,7 @@
 #include "gengine/scene/hierarchy.hh"
 #include "gengine/scene/instantiate.hh"
 #include "gengine/scene/world.hh"
+#include "material_grid.hh"
 
 namespace {
     constexpr const char* kScene = "CesiumMilkTruck.gltf";
@@ -35,12 +37,12 @@ namespace {
 
     class SceneViewer : public ge::Application {
     public:
-        SceneViewer() : ge::Application(make_config()) {}
+        explicit SceneViewer(bool materials) : ge::Application(make_config(materials)), materials_(materials) {}
 
         [[nodiscard]] int exit_code() const { return failed_ || validation_errors_ > 0 ? 1 : 0; }
 
-    protected:
-        ge::Result<void> on_init() override {
+    private:
+        ge::Result<void> load_truck() {
             auto loader = ge::assets::AssetLoader::open(GE_COOKED_DIR);
             if (!loader) {
                 return std::unexpected(loader.error());
@@ -61,8 +63,15 @@ namespace {
             const auto entities = ge::scene::instantiate(world_, *scene, root_);
             ge::Log::info("instantiated {} entities from {}", entities.size(), kScene);
             ge::scene::update_world_transforms(world_);
-            if (auto placed = place_camera(); !placed) {
-                return placed;
+            return place_camera();
+        }
+
+    protected:
+        ge::Result<void> on_init() override {
+            if (materials_) {
+                render_world_ = material_grid::scene();
+            } else if (auto loaded = load_truck(); !loaded) {
+                return loaded;
             }
 
             auto surface = window().native_surface();
@@ -82,8 +91,13 @@ namespace {
         }
 
         void on_update(double dt) override {
-            angle_ += kSpinRadiansPerSecond * static_cast<ge::f32>(dt);
-            if (auto* t = world_.get<ge::scene::Transform>(root_); t != nullptr) {
+            const float step = kSpinRadiansPerSecond * static_cast<ge::f32>(dt);
+            if (materials_) {
+                if (window().input().is_down(ge::Key::A)) angle_ -= step;
+                if (window().input().is_down(ge::Key::D)) angle_ += step;
+                angle_ = std::clamp(angle_, -material_grid::kMaxOrbit, material_grid::kMaxOrbit);
+            } else if (auto* t = world_.get<ge::scene::Transform>(root_); t != nullptr) {
+                angle_ += step;
                 t->rotation = ge::from_axis_angle({0, 1, 0}, angle_);
             }
             if (window().input().was_pressed(ge::Key::Escape)) {
@@ -107,17 +121,21 @@ namespace {
                 return;
             }
 
-            ge::scene::update_world_transforms(world_);
             const ge::f32 aspect = static_cast<ge::f32>(f.width) / static_cast<ge::f32>(f.height);
-            if (!ge::runtime::extract_render_world(world_, aspect, render_world_)) {
-                fail("extract_render_world", ge::Error{ge::ErrorCode::NotFound, "the scene has no camera"});
+            if (!loader_) {
+                material_grid::set_camera(render_world_, aspect, angle_);
+            } else {
+                const auto& loader = *loader_;
+                ge::scene::update_world_transforms(world_);
+                if (!ge::runtime::extract_render_world(world_, aspect, render_world_)) {
+                    fail("extract_render_world", ge::Error{ge::ErrorCode::NotFound, "the scene has no camera"});
+                }
+                if (auto synced = ge::runtime::sync_render_assets(world_, loader, *renderer_); !synced) {
+                    fail("sync_render_assets", synced.error());
+                } else if (*synced > 0) {
+                    ge::Log::info("uploaded {} assets", *synced);
+                }
             }
-            if (auto synced = ge::runtime::sync_render_assets(world_, *loader_, *renderer_); !synced) {
-                fail("sync_render_assets", synced.error());
-            } else if (*synced > 0) {
-                ge::Log::info("uploaded {} assets", *synced);
-            }
-
             stats_ = renderer_->render(
                 *f.cmd, {.color = f.backbuffer, .depth = depth_, .width = f.width, .height = f.height}, render_world_);
             if (auto ended = device_->end_frame(); !ended) {
@@ -140,9 +158,10 @@ namespace {
         }
 
     private:
-        static ge::ApplicationConfig make_config() {
+        static ge::ApplicationConfig make_config(bool materials) {
             ge::ApplicationConfig config;
-            config.window.title = "scene_viewer";
+            config.window.title =
+                materials ? "PBR | Roughness increases right, metallic increases up | A/D to orbit" : "scene_viewer";
             return config;
         }
 
@@ -176,7 +195,11 @@ namespace {
             const ge::f32 radius = std::max(ge::length(bounds->max - centre), 0.01f);
             const ge::Vec3 eye =
                 centre + ge::normalize(ge::Vec3{0.0f, 0.45f, 1.0f}) * (radius * kCameraDistanceInRadii);
-            const ge::Trs trs = ge::decompose(ge::inverse(ge::look_at(eye, centre, {0, 1, 0})).value());
+            const auto camera_world = ge::inverse(ge::look_at(eye, centre, {0, 1, 0}));
+            if (!camera_world) {
+                return ge::make_error(ge::ErrorCode::InvalidArgument, "cannot place the scene camera");
+            }
+            const ge::Trs trs = ge::decompose(*camera_world);
             const ge::scene::Entity camera = world_.create();
             world_.add<ge::scene::Name>(camera, "camera");
             world_.add<ge::scene::Transform>(camera, trs.translation, trs.rotation, ge::Vec3{1, 1, 1});
@@ -199,6 +222,12 @@ namespace {
                     return std::unexpected(renderer.error());
                 }
                 renderer_ = std::move(*renderer);
+                if (materials_) {
+                    if (auto uploaded = renderer_->upload_mesh(material_grid::kSphere, material_grid::sphere());
+                        !uploaded) {
+                        return uploaded;
+                    }
+                }
                 renderer_format_ = f.backbuffer_format;
             }
             if (depth_width_ != f.width || depth_height_ != f.height) {
@@ -225,6 +254,7 @@ namespace {
             quit();
         }
 
+        bool materials_;
         std::optional<ge::assets::AssetLoader> loader_;
         ge::scene::World world_;
         ge::scene::Entity root_;
@@ -242,8 +272,13 @@ namespace {
     };
 }  // namespace
 
-int main() {  // NOLINT(bugprone-exception-escape)
-    SceneViewer app;
+int main(int argc, char** argv) {  // NOLINT(bugprone-exception-escape)
+    const bool materials = argc == 2 && std::string_view{argv[1]} == "--materials";
+    if (argc > 1 && !materials) {
+        ge::Log::error("usage: scene_viewer [--materials]");
+        return 1;
+    }
+    SceneViewer app{materials};
     const int code = app.run();
     if (code != 0) {
         return code;

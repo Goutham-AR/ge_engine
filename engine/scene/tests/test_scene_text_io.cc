@@ -27,7 +27,7 @@ namespace {
     void add_wheel(World& world) {
         const Entity e = world.create();
         world.add<Camera>(e, 0.7f, 0.25f, 50.0f);
-        world.add<MeshRenderer>(e, Guid{1, 2}, Guid{3, 4}, Vec4{0.1f, 0.2f, 0.3f, 0.4f});
+        world.add<MeshRenderer>(e, Guid{1, 2}, Guid{3, 4}, Vec4{0.1f, 0.2f, 0.3f, 0.4f}, 0.25f, 0.75f);
         world.add<Transform>(e, Vec3{0, 0.43f, 1.2f}, Quat{0.5f, 0.5f, 0.5f, 0.5f}, Vec3{2, 2, 2});
         world.add<Name>(e, "wheel \"front\"");
         world.add<PersistentId>(e, kWheel);
@@ -76,6 +76,8 @@ TEST_CASE("a world round-trips through text") {
     CHECK_FALSE(loaded->has<Parent>(truck));
     CHECK(loaded->get<Name>(wheel)->value == "wheel \"front\"");
     CHECK(loaded->get<Transform>(wheel)->rotation == Quat{0.5f, 0.5f, 0.5f, 0.5f});
+    CHECK(loaded->get<MeshRenderer>(wheel)->metallic == 0.25f);
+    CHECK(loaded->get<MeshRenderer>(wheel)->roughness == 0.75f);
     CHECK(loaded->get<MeshRenderer>(wheel)->texture == Guid{3, 4});
     CHECK(loaded->get<Camera>(wheel)->z_far == 50.0f);
 }
@@ -95,9 +97,11 @@ TEST_CASE("a missing field keeps its default") {
     register_components();
     const auto world = load(
         "gengine-scene 1\nentity 0000000000000001\n  Name\n  Transform\n    translation 1 2 3\n"
-        "  Camera\n    z_near 0.5\n");
+        "  Camera\n    z_near 0.5\n  MeshRenderer\n    base_color 1 1 1 1\n");
     REQUIRE_MESSAGE(world.has_value(), world.error().message);
     const Entity e = find(*world, 1);
+    CHECK(world->get<MeshRenderer>(e)->metallic == 0.0f);
+    CHECK(world->get<MeshRenderer>(e)->roughness == 1.0f);
     CHECK(world->get<Camera>(e)->z_near == 0.5f);
     CHECK(world->get<Camera>(e)->z_far == 1000.0f);
     CHECK(world->get<Transform>(e)->scale == Vec3{1, 1, 1});

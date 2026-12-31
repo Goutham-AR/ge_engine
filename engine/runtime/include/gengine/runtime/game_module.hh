@@ -22,7 +22,7 @@
 
 namespace ge::runtime {
     // Raise this whenever a class that modules use changes its layout or its virtual functions.
-    inline constexpr u32 kGameModuleVersion = 2;
+    inline constexpr u32 kGameModuleVersion = 3;
 
     // Classes can have another layout in another build, so a module only fits a program built the same way.
     inline constexpr std::string_view kGameModuleBuild = __VERSION__

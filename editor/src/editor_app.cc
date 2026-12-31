@@ -430,6 +430,7 @@ namespace ge::editor {
         }
         runtime::extract_render_objects(session_.world(), render_world_);
         render_world_.view = camera_.view();
+        render_world_.camera_position = camera_.position();
         render_world_.projection =
             camera_.projection(static_cast<f32>(viewport_->width()) / static_cast<f32>(viewport_->height()));
         viewport_->render(cmd, render_world_);

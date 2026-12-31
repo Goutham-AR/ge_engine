@@ -92,6 +92,17 @@ namespace {
     };
 }  // namespace
 
+TEST_CASE("a script reads and edits reflected material factors") {
+    Fixture f;
+    f.world.add<MeshRenderer>(f.entity);
+    f.load(R"(const m = entity.get("MeshRenderer");
+              entity.set("MeshRenderer", { metallic: m.metallic + 0.25, roughness: m.roughness - 0.5 });)");
+    f.run();
+    const auto* material = f.world.get<MeshRenderer>(f.entity);
+    CHECK(material->metallic == 0.25f);
+    CHECK(material->roughness == 0.5f);
+}
+
 TEST_CASE("a script moves its entity") {
     Fixture f;
     f.load(

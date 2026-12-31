@@ -99,7 +99,8 @@ namespace {
 
     RenderWorld camera_world() {
         RenderWorld world;
-        world.view = look_at({0, 0, 2}, {0, 0, 0}, {0, 1, 0});
+        world.camera_position = {0, 0, 2};
+        world.view = look_at(world.camera_position, {0, 0, 0}, {0, 1, 0});
         world.projection = perspective_reverse_z(radians(60.0f), 1.0f, 0.1f, 100.0f);
         world.clear_color = Vec4{0, 0, 1, 1};
         return world;
@@ -119,7 +120,8 @@ TEST_CASE("renderer draws an uploaded mesh into the target") {
     CHECK(stats.skipped == 0);
     const auto centre = f.pixel(kSize / 2, kSize / 2);
     CHECK(static_cast<u32>(centre[1]) > 10);  // lit green
-    CHECK(centre[0] == std::byte{0});
+    CHECK(centre[0] < std::byte{8});          // dielectric specular can add a small neutral contribution
+    CHECK(centre[2] < std::byte{8});
     const auto corner = f.pixel(0, 0);
     CHECK(corner[0] == std::byte{0});
     CHECK(corner[1] == std::byte{0});
@@ -141,7 +143,108 @@ TEST_CASE("an uploaded texture modulates the base colour") {
     f.draw(world);
     const auto centre = f.pixel(kSize / 2, kSize / 2);
     CHECK(static_cast<u32>(centre[0]) > 10);
-    CHECK(centre[1] == std::byte{0});
+    CHECK(centre[1] < std::byte{8});
+    CHECK(centre[2] < std::byte{8});
+}
+
+TEST_CASE("roughness changes highlight width and the reflection follows the camera") {
+    Fixture f;
+    REQUIRE(f.renderer->upload_mesh(kQuad, quad()).has_value());
+    RenderWorld world = camera_world();
+    world.to_light = {0, 0, 1};
+    world.light_intensity = 0.5f;
+    world.objects.push_back(RenderObject{.mesh = kQuad, .base_color = {0, 0, 0, 1}, .roughness = 0.25f});
+    const auto red = [&](u32 x) { return static_cast<u32>(f.pixel(x, kSize / 2)[0]); };
+    f.draw(world);
+    const u32 smooth_peak = red(32);
+    const u32 smooth_edge = red(44);
+    CHECK(smooth_peak > 50);
+    CHECK(smooth_edge * 4 < smooth_peak);
+
+    world.objects.front().roughness = 0.5f;
+    f.draw(world);
+    const u32 rough_peak = red(32);
+    CHECK(rough_peak > 3);
+    CHECK(rough_peak * 4 < smooth_peak);
+    CHECK(red(44) * 2 > rough_peak);
+
+    world.objects.front().roughness = 0.25f;
+    world.camera_position = {1, 0, 2};
+    world.view = look_at(world.camera_position, {}, {0, 1, 0});
+    f.draw(world);
+    CHECK(red(32) * 8 < smooth_peak);
+}
+
+TEST_CASE("metallic tints the highlight and removes diffuse reflection") {
+    Fixture f;
+    REQUIRE(f.renderer->upload_mesh(kQuad, quad()).has_value());
+    RenderWorld world = camera_world();
+    world.to_light = {0, 0, 1};
+    world.light_intensity = 0.5f;
+    world.objects.push_back(RenderObject{.mesh = kQuad, .base_color = {0.25f, 0, 0, 0.5f}, .roughness = 0.35f});
+    f.draw(world);
+    const auto dielectric = f.pixel(32, 32);
+    const auto dielectric_red = static_cast<u32>(dielectric[0]);
+    CHECK(dielectric[1] > std::byte{10});
+    CHECK(dielectric[1] == dielectric[2]);
+    world.objects.front().metallic = 1.0f;
+    f.draw(world);
+    const auto metal = f.pixel(32, 32);
+    CHECK(static_cast<u32>(metal[0]) > dielectric_red * 2);
+    CHECK(metal[1] == std::byte{0});
+    CHECK(metal[2] == std::byte{0});
+    CHECK(metal[3] == std::byte{128});
+
+    world.to_light = {1, 0, 0.5f};
+    f.draw(world);
+    const auto off_axis = static_cast<u32>(f.pixel(32, 32)[0]);
+    world.objects.front().metallic = 0.0f;
+    f.draw(world);
+    CHECK(static_cast<u32>(f.pixel(32, 32)[0]) > off_axis + 4);
+}
+
+TEST_CASE("direct lighting respects light color and intensity, with bounded material inputs") {
+    Fixture f;
+    REQUIRE(f.renderer->upload_mesh(kQuad, quad()).has_value());
+    RenderWorld world = camera_world();
+    world.to_light = {0, 0, 1};
+    world.light_color = {0, 1, 0};
+    world.light_intensity = 1;
+    world.objects.push_back(RenderObject{.mesh = kQuad, .metallic = -1, .roughness = 2});
+    f.draw(world);
+    const auto lit = f.pixel(32, 32);
+    CHECK(lit[0] == lit[2]);
+    // At normal incidence, white with roughness 1 gives 0.96/pi diffuse, 0.04/(4*pi)
+    // specular and 0.0816 ambient. Allow for pixel position and UNORM rounding.
+    CHECK(lit[1] >= std::byte{98});
+    CHECK(lit[1] <= std::byte{101});
+    const auto ambient = lit[0];
+    world.light_intensity = 0;
+    f.draw(world);
+    CHECK(f.pixel(32, 32)[1] == ambient);
+    world.light_intensity = 1;
+    world.objects.front().roughness = 0;
+    f.draw(world);
+    CHECK(f.pixel(32, 32)[1] == std::byte{255});
+    world.to_light = {0, 0, -1};
+    f.draw(world);
+    CHECK(f.pixel(32, 32)[1] == ambient);
+}
+
+TEST_CASE("non-uniform scaling uses the inverse transpose for normals, including mirrors") {
+    Fixture f;
+    auto mesh = quad();
+    for (auto& vertex : mesh.vertices) vertex.normal = normalize(Vec3{1, 0, 1});
+    REQUIRE(f.renderer->upload_mesh(kQuad, mesh).has_value());
+    RenderWorld world = camera_world();
+    world.to_light = {0, 0, 1};
+    world.light_intensity = 2;
+    world.objects.push_back(RenderObject{.mesh = kQuad});
+    for (const f32 scale : {4.0f, -4.0f}) {
+        world.objects.front().world = scaling({scale, 1, 1});
+        f.draw(world);
+        CHECK(f.pixel(32, 32)[0] > std::byte{150});
+    }
 }
 
 TEST_CASE("objects with missing meshes are skipped and counted") {

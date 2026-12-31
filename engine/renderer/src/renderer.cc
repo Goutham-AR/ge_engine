@@ -1,6 +1,8 @@
 #include "gengine/renderer/renderer.hh"
 
-#include <cstring>
+#include <algorithm>
+#include <cmath>
+#include <cstddef>
 #include <span>
 #include <utility>
 
@@ -15,12 +17,25 @@ namespace ge::renderer {
         struct PushConstants {
             Mat4 view_projection;
             Vec4 to_light;
+            Vec4 camera_position;
+            Vec4 light_color;
             u32 objects = 0;
             u32 sampler = 0;
             u32 object_index = 0;
             u32 pad = 0;
         };
-        static_assert(sizeof(PushConstants) == 96);
+        static_assert(sizeof(PushConstants) == 128 && sizeof(PushConstants) <= rhi::kMaxPushConstantBytes);
+        static_assert(offsetof(PushConstants, to_light) == 64);
+        static_assert(offsetof(PushConstants, camera_position) == 80);
+        static_assert(offsetof(PushConstants, light_color) == 96);
+        static_assert(offsetof(PushConstants, objects) == 112);
+        static_assert(offsetof(PushConstants, sampler) == 116);
+        static_assert(offsetof(PushConstants, object_index) == 120);
+
+        // Scripts and C++ callers can bypass the inspector's range limits.
+        f32 material_factor(f32 value, f32 fallback) {
+            return std::isfinite(value) ? std::clamp(value, 0.0f, 1.0f) : fallback;
+        }
 
         template <typename T>
         std::span<const std::byte> bytes_of(const std::vector<T>& values) {
@@ -29,6 +44,12 @@ namespace ge::renderer {
     }  // namespace
 
     static_assert(sizeof(Renderer::GpuObject) == 96);
+    static_assert(offsetof(Renderer::GpuObject, world) == 0);
+    static_assert(offsetof(Renderer::GpuObject, base_color) == 64);
+    static_assert(offsetof(Renderer::GpuObject, vertex_buffer) == 80);
+    static_assert(offsetof(Renderer::GpuObject, texture) == 84);
+    static_assert(offsetof(Renderer::GpuObject, metallic) == 88);
+    static_assert(offsetof(Renderer::GpuObject, roughness) == 92);
 
     Renderer::Renderer(rhi::Device& device, RenderGraph graph) : device_(device), graph_(std::move(graph)) {}
 
@@ -200,7 +221,9 @@ namespace ge::renderer {
                 .world = object.world,
                 .base_color = object.base_color,
                 .vertex_buffer = device_.bindless_index(mesh->second.vertices),
-                .texture = device_.bindless_index(texture != textures_.end() ? texture->second : white_)});
+                .texture = device_.bindless_index(texture != textures_.end() ? texture->second : white_),
+                .metallic = material_factor(object.metallic, 0.0f),
+                .roughness = material_factor(object.roughness, 1.0f)});
             draws_.push_back(Draw{.mesh = &mesh->second, .mirrored = determinant3x3(object.world) < 0.0f});
         }
         // upload_buffer on a mapped buffer is memcpy + flush: the memory may not be host-coherent.
@@ -229,10 +252,13 @@ namespace ge::renderer {
                              .width = target.width,
                              .height = target.height});
         const Vec3 light = normalize(world.to_light);
-        PushConstants push{.view_projection = world.projection * world.view,
-                           .to_light = Vec4{light.x, light.y, light.z, 0.0f},
-                           .objects = device_.bindless_index(objects),
-                           .sampler = device_.bindless_index(sampler_)};
+        PushConstants push{
+            .view_projection = world.projection * world.view,
+            .to_light = Vec4{light.x, light.y, light.z, std::max(world.light_intensity, 0.0f)},
+            .camera_position = Vec4{world.camera_position.x, world.camera_position.y, world.camera_position.z, 1.0f},
+            .light_color = Vec4{world.light_color.x, world.light_color.y, world.light_color.z, 0.0f},
+            .objects = device_.bindless_index(objects),
+            .sampler = device_.bindless_index(sampler_)};
         rhi::PipelineHandle bound;
         for (u32 slot = 0; slot < draws_.size(); ++slot) {
             const Draw& draw = draws_[slot];

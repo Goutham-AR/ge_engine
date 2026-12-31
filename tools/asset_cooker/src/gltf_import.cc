@@ -345,8 +345,17 @@ namespace ge::cooker {
             Result<void> apply_material(assets::SceneNode& out, const cgltf_mesh& mesh, cgltf_size primitive) {
                 out.mesh = derive_guid(guid_, "mesh", primitive_index(mesh, primitive));
                 const cgltf_material* material = mesh.primitives[primitive].material;
-                if (material != nullptr && material->has_pbr_metallic_roughness != 0) {
-                    const f32* c = material->pbr_metallic_roughness.base_color_factor;
+                // glTF defaults to white, fully metallic and fully rough, including primitives with no material.
+                out.metallic = 1.0f;
+                if (material != nullptr) {
+                    const auto& pbr = material->pbr_metallic_roughness;
+                    out.metallic = pbr.metallic_factor;
+                    out.roughness = pbr.roughness_factor;
+                    if (!out.valid_material_factors()) {
+                        return make_error(ErrorCode::InvalidArgument, "node {}: material factors must be in [0, 1]",
+                                          out.name);
+                    }
+                    const f32* c = pbr.base_color_factor;
                     out.base_color = Vec4{c[0], c[1], c[2], c[3]};
                 }
                 auto texture = texture_for(material);

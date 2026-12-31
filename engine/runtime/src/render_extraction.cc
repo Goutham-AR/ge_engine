@@ -17,6 +17,7 @@ namespace ge::runtime {
                 if (camera == nullptr) {
                     camera = &c;
                     view = inverse(t.matrix);
+                    out.camera_position = transform_point(t.matrix, {});
                 }
             });
         if (camera == nullptr || !view) {
@@ -32,8 +33,12 @@ namespace ge::runtime {
         out.objects.clear();
         world.each<scene::WorldTransform, scene::MeshRenderer>(
             [&](scene::Entity, const scene::WorldTransform& t, const scene::MeshRenderer& m) {
-                out.objects.push_back(renderer::RenderObject{
-                    .world = t.matrix, .mesh = m.mesh, .texture = m.texture, .base_color = m.base_color});
+                out.objects.push_back(renderer::RenderObject{.world = t.matrix,
+                                                             .mesh = m.mesh,
+                                                             .texture = m.texture,
+                                                             .base_color = m.base_color,
+                                                             .metallic = m.metallic,
+                                                             .roughness = m.roughness});
             });
     }
 }  // namespace ge::runtime

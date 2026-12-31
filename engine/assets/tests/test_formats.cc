@@ -1,6 +1,7 @@
 #include <doctest/doctest.h>
 
 #include <cstring>
+#include <limits>
 #include <vector>
 
 #include "gengine/assets/formats.hh"
@@ -36,6 +37,8 @@ namespace {
         child.mesh = Guid{1, 2};
         child.texture = Guid{3, 4};
         child.base_color = Vec4{0.5f, 0.25f, 1, 1};
+        child.metallic = 0.75f;
+        child.roughness = 0.25f;
         child.rotation = Quat{0, 0.7071068f, 0, 0.7071068f};
         child.scale = Vec3{2, 2, 2};
         scene.nodes.push_back(child);
@@ -92,8 +95,39 @@ TEST_CASE("mesh, texture and scene round-trip through serialize") {
     CHECK(scene_back->nodes[1].mesh == Guid{1, 2});
     CHECK(scene_back->nodes[1].texture == Guid{3, 4});
     CHECK(scene_back->nodes[1].base_color == Vec4{0.5f, 0.25f, 1, 1});
+    CHECK(scene_back->nodes[1].metallic == 0.75f);
+    CHECK(scene_back->nodes[1].roughness == 0.25f);
     CHECK(approx_equal(scene_back->nodes[1].rotation, Quat{0, 0.7071068f, 0, 0.7071068f}));
     CHECK(scene_back->nodes[1].scale == Vec3{2, 2, 2});
+}
+
+TEST_CASE("version 1 scene nodes end at base color and load as rough dielectrics") {
+    auto scene = sample_scene();
+    scene.nodes.erase(scene.nodes.begin());
+    scene.nodes.front().parent = -1;
+    auto bytes = serialize(scene);
+    patch_u32(bytes, 4, 1);
+    bytes.resize(bytes.size() - 2 * sizeof(f32));
+    const auto legacy = deserialize_scene(bytes);
+    REQUIRE(legacy.has_value());
+    REQUIRE(legacy->nodes.size() == 1);
+    CHECK(legacy->nodes.front().base_color == scene.nodes.front().base_color);
+    CHECK(legacy->nodes.front().metallic == 0.0f);
+    CHECK(legacy->nodes.front().roughness == 1.0f);
+    check_every_truncation_fails(bytes, deserialize_scene);
+    bytes.push_back(std::byte{0});
+    CHECK_FALSE(deserialize_scene(bytes).has_value());
+}
+
+TEST_CASE("invalid material factors are rejected") {
+    auto scene = sample_scene();
+    scene.nodes.front().metallic = -0.1f;
+    CHECK_FALSE(deserialize_scene(serialize(scene)).has_value());
+    scene.nodes.front().metallic = 0;
+    scene.nodes.front().roughness = std::numeric_limits<f32>::quiet_NaN();
+    CHECK_FALSE(deserialize_scene(serialize(scene)).has_value());
+    scene.nodes.front().roughness = 1.1f;
+    CHECK_FALSE(deserialize_scene(serialize(scene)).has_value());
 }
 
 TEST_CASE("serialization is deterministic") {
@@ -205,13 +239,26 @@ TEST_CASE("zero-sized and oversized textures are rejected") {
     CHECK(deserialize_texture(bytes).error().code == ErrorCode::InvalidArgument);
 }
 
-TEST_CASE("every format rejects a flipped magic byte and version 2") {
+TEST_CASE("only glTF scenes write a version 2 header") {
+    const auto version = [](const std::vector<std::byte>& bytes) {
+        u32 value = 0;
+        std::memcpy(&value, bytes.data() + 4, sizeof(value));
+        return value;
+    };
+    CHECK(version(serialize(sample_scene())) == 2);
+    CHECK(version(serialize(sample_mesh())) == 1);
+    CHECK(version(serialize(sample_texture())) == 1);
+    CHECK(version(serialize(sample_world())) == 1);
+    CHECK(version(serialize(ScriptData{})) == 1);
+}
+
+TEST_CASE("every format rejects a flipped magic byte and unknown versions") {
     for (const auto& bytes : {serialize(sample_mesh()), serialize(sample_texture()), serialize(sample_scene()),
                               serialize(ScriptData{.name = "a.ts", .code = "1;"}), serialize(sample_world())}) {
         auto flipped = bytes;
         flipped[1] = std::byte{'?'};
         auto versioned = bytes;
-        patch_u32(versioned, 4, 2);
+        patch_u32(versioned, 4, 3);
         for (const auto& candidate : {flipped, versioned}) {
             CHECK_FALSE(deserialize_mesh(candidate).has_value());
             CHECK_FALSE(deserialize_texture(candidate).has_value());

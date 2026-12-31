@@ -85,6 +85,19 @@ TEST_CASE("every panel draws an empty scene, a full scene and a missing asset") 
     CHECK(ui.session.selection() == selection);
 }
 
+TEST_CASE("the inspector exposes both material factors") {
+    PanelFixture ui;
+    const Entity crate = add_named(ui.session, "crate");
+    REQUIRE(ui.session.add_component(crate, "MeshRenderer").has_value());
+    REQUIRE(ui.session.set_field(crate, "MeshRenderer", "metallic", 0.25f).has_value());
+    REQUIRE(ui.session.set_field(crate, "MeshRenderer", "roughness", 0.75f).has_value());
+    ui.frames(3);
+    CHECK_MESSAGE(ui.text.contains("metallic"), ui.text);
+    CHECK_MESSAGE(ui.text.contains("roughness"), ui.text);
+    CHECK(ui.session.world().get<scene::MeshRenderer>(crate)->metallic == 0.25f);
+    CHECK(ui.session.world().get<scene::MeshRenderer>(crate)->roughness == 0.75f);
+}
+
 TEST_CASE("text typed in the inspector is kept when another entity is clicked") {
     PanelFixture ui;
     const Entity crate = add_named(ui.session, "crate");

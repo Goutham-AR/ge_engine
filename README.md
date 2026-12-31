@@ -31,8 +31,8 @@ editor. Games are written in C++ and TypeScript.
 
 - **Rendering layer (RHI):** API-neutral interface with a Vulkan 1.3 backend: dynamic rendering, synchronization2,
   bindless resources, two frames in flight and deferred resource destruction
-- **Renderer:** a render graph schedules passes and texture transitions. The forward pass uses one light, textures,
-  base colour and reverse-Z depth. PBR and shadows come later
+- **Renderer:** a render graph schedules passes and texture transitions. The forward pass uses metallic-roughness PBR,
+  base colour textures, one directional light and reverse-Z depth
 - **Scene:** archetype ECS with contiguous component columns, a transform hierarchy, and a readable text scene format
 - **Assets:** a command-line cooker that turns glTF, PNG, scene and TypeScript files into binary assets, referenced by GUID
 - **Core:** in-house math library, reflection, logging, and `std::expected` errors instead of exceptions in engine APIs
@@ -91,6 +91,12 @@ open ./build/dev-debug/games/sample/sample.app
 The other demos (`hello_runtime`, `hello_clear`, `hello_triangle`, `spinning_cube`) are in the same `sandbox` folder.
 Press Esc to quit a demo.
 
+### Compare materials
+
+Run `./build/dev-debug/sandbox/scene_viewer/scene_viewer --materials` to see 45 spheres with the same base colour.
+Roughness increases from left to right. Metallic increases from bottom to top. Hold **A/D** to orbit the camera
+and watch the highlights move. Press **Esc** to quit.
+
 ## Using the editor
 
 To get something on screen, choose **Scene > Add Cooked Scene > CesiumMilkTruck.gltf**.
@@ -140,6 +146,28 @@ entity bd4df9535088a8cd
     z_near 0.1
     z_far 1000
 ```
+
+### Materials and lighting
+
+Use the **MeshRenderer** inspector to adjust `metallic` and `roughness` between 0 and 1. A value of 0 for metallic
+gives a non-metal such as paint or plastic. At 1 the base colour tints the reflection and the diffuse contribution
+disappears. Lower roughness gives sharper highlights. Scripts can edit both fields together.
+
+```ts
+this.entity.set("MeshRenderer", { metallic: 0.0, roughness: 0.35 });
+```
+
+The cooker reads glTF base colour textures and factors, including scalar metallic and roughness. glTF defaults
+both factors to 1. Existing engine scenes with missing fields and version 1 `.gscene` files default to metallic 0
+and roughness 1. The cooker writes version 2 for `.gscene` only. Recook the original glTF to pick up its factors.
+
+The forward shader combines GGX specular reflections, Smith visibility and Schlick Fresnel with diffuse lighting.
+Set `to_light`, `light_color` (linear RGB) and `light_intensity` on
+[`RenderWorld`](engine/renderer/include/gengine/renderer/render_world.hh). Custom cameras must supply
+`camera_position` in world space alongside `view`. The player, scene viewer and editor already do this.
+
+Lighting uses a small constant ambient contribution. Smooth metals can look dark away from highlights until
+environment lighting is available. Metallic-roughness textures, normal maps, shadows and HDR are still pending.
 
 ## Making a game
 
@@ -202,8 +230,9 @@ export default class Controls implements Script {
 }
 ```
 
-In a C++ game module, both `fixed_update` and `update` receive the same read-only frame input. Rebuild older modules
-for version 2 and add the input parameter to both overrides.
+Rebuild older C++ modules for ABI version 3 because the layout of `MeshRenderer` changed. Both `fixed_update`
+and `update` receive the same read-only frame input. Modules written before version 2 also need the input
+parameter on both overrides.
 
 ```cpp
 // In a GameModule subclass, with gengine/core/log.hh included
@@ -308,7 +337,8 @@ Tracy 0.15.1 profiler to a running program.
 - [x] C++ game module, TypeScript scripting, standalone player, macOS `.app` packaging
 - [x] Keyboard and mouse input for C++ modules and TypeScript scripts
 - [x] Render graph and forward pass migration
-- [ ] **Next:** Renderer: PBR, image-based lighting, shadows, HDR and bloom
+- [x] Metallic-roughness PBR with scalar factors and direct lighting
+- [ ] **Next:** Renderer: material maps, image-based lighting, shadows, HDR and bloom
 - [ ] Core: parallel systems, asset hot reload, binary scenes, gamepads
 - [ ] Gameplay: physics (Jolt), audio (miniaudio), skeletal animation
 - [ ] Editor: gizmos, undo/redo, asset browser, play in editor, prefabs

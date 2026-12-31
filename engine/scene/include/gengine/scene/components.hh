@@ -43,6 +43,8 @@ namespace ge::scene {
         Guid mesh;
         Guid texture;  // null: untextured
         Vec4 base_color{1.0f, 1.0f, 1.0f, 1.0f};
+        f32 metallic = 0.0f;
+        f32 roughness = 1.0f;
     };
 
     struct Camera {

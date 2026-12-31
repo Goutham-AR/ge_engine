@@ -34,9 +34,9 @@ namespace ge::assets {
                 put(static_cast<u32>(text.size()));
                 put_bytes(std::as_bytes(std::span{text.data(), text.size()}));
             }
-            void put_header(const Magic& magic) {
+            void put_header(const Magic& magic, u32 version = kFormatVersion) {
                 put(magic);
-                put(kFormatVersion);
+                put(version);
             }
             std::vector<std::byte> take() { return std::move(bytes_); }
 
@@ -82,10 +82,13 @@ namespace ge::assets {
                 get_bytes(std::as_writable_bytes(std::span{text}));
                 return text;
             }
-            bool header(const Magic& expected) {
+            bool header(const Magic& expected, u32& version) {
                 Magic magic{};
+                return (get(magic) && magic == expected && get(version)) || fail();
+            }
+            bool header(const Magic& expected) {
                 u32 version = 0;
-                return get(magic) && magic == expected && get(version) && version == kFormatVersion ? true : fail();
+                return (header(expected, version) && version == kFormatVersion) || fail();
             }
             // True if count elements of at least min_bytes each could still fit.
             [[nodiscard]] bool can_hold(u64 count, u64 min_bytes) const { return count <= remaining() / min_bytes; }
@@ -110,7 +113,7 @@ namespace ge::assets {
         }
 
         // name length + parent + translation + rotation + scale + 2 guids + colour.
-        constexpr u64 kMinNodeBytes = 4 + 4 + 12 + 16 + 12 + 32 + 16;
+        constexpr u64 kMinNodeBytesV1 = 4 + 4 + 12 + 16 + 12 + 32 + 16;
     }  // namespace
 
     std::string_view to_string(AssetType type) {
@@ -222,7 +225,7 @@ namespace ge::assets {
 
     std::vector<std::byte> serialize(const SceneData& scene) {
         Writer w;
-        w.put_header(kSceneMagic);
+        w.put_header(kSceneMagic, kSceneFormatVersion);
         w.put(static_cast<u32>(scene.nodes.size()));
         for (const SceneNode& node : scene.nodes) {
             w.put_string(node.name);
@@ -233,6 +236,8 @@ namespace ge::assets {
             w.put(node.mesh);
             w.put(node.texture);
             w.put(node.base_color);
+            w.put(node.metallic);
+            w.put(node.roughness);
         }
         return w.take();
     }
@@ -240,10 +245,15 @@ namespace ge::assets {
     Result<SceneData> deserialize_scene(std::span<const std::byte> bytes) {
         Reader r{bytes};
         u32 count = 0;
-        if (!r.header(kSceneMagic) || !r.get(count)) {
+        u32 version = 0;
+        if (!r.header(kSceneMagic, version) || !r.get(count)) {
             return invalid("scene", "bad or truncated header");
         }
-        if (!r.can_hold(count, kMinNodeBytes)) {
+        if (version != 1 && version != kSceneFormatVersion) {
+            return invalid("scene", "unsupported version {}", version);
+        }
+        const bool has_factors = version >= 2;
+        if (!r.can_hold(count, kMinNodeBytesV1 + (has_factors ? 2 * sizeof(f32) : 0))) {
             return invalid("scene", "{} nodes exceed the file size", count);
         }
         SceneData scene;
@@ -251,8 +261,12 @@ namespace ge::assets {
         for (u32 i = 0; i < count; ++i) {
             SceneNode& n = scene.nodes[i];
             if (!r.get_string(n.name) || !r.get(n.parent) || !r.get(n.translation) || !r.get(n.rotation) ||
-                !r.get(n.scale) || !r.get(n.mesh) || !r.get(n.texture) || !r.get(n.base_color)) {
+                !r.get(n.scale) || !r.get(n.mesh) || !r.get(n.texture) || !r.get(n.base_color) ||
+                (has_factors && (!r.get(n.metallic) || !r.get(n.roughness)))) {
                 return invalid("scene", "node {} is truncated or has a name over {} bytes", i, kMaxNameLength);
+            }
+            if (!n.valid_material_factors()) {
+                return invalid("scene", "node {} material factors must be in [0, 1]", i);
             }
             if (n.parent < -1 || std::cmp_greater_equal(n.parent, i)) {
                 return invalid("scene", "node {} has parent {}; parents must precede their children", i, n.parent);

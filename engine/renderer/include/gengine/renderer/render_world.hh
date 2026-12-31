@@ -19,12 +19,17 @@ namespace ge::renderer {
         Guid mesh;
         Guid texture;  // null or not uploaded: white
         Vec4 base_color{1.0f, 1.0f, 1.0f, 1.0f};
+        f32 metallic = 0.0f;
+        f32 roughness = 1.0f;
     };
 
     struct RenderWorld {
         Mat4 view = Mat4::identity();
         Mat4 projection = Mat4::identity();
-        Vec3 to_light{0.4f, 0.8f, 0.6f};  // world space; normalized by the renderer
+        Vec3 camera_position;                // world-space eye corresponding to view
+        Vec3 to_light{0.4f, 0.8f, 0.6f};     // world space; normalized by the renderer
+        Vec3 light_color{1.0f, 1.0f, 1.0f};  // linear RGB
+        f32 light_intensity = 3.0f;
         Vec4 clear_color{0.05f, 0.05f, 0.08f, 1.0f};
         std::vector<RenderObject> objects;
     };
