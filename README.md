@@ -6,8 +6,8 @@ editor. Games are written in C++ and TypeScript.
 ![The g_engine editor: scene hierarchy on the left, 3D viewport in the middle, inspector on the right](docs/images/editor.png)
 
 > **Status: early development (0.1.0).** You can build a scene in the editor, give it behaviour in C++ and TypeScript, and
-> package it as a macOS app. A game cannot read the keyboard or mouse yet, there is no physics or audio, and the renderer
-> is basic. It runs on macOS (Apple Silicon) only. See the [roadmap](#roadmap).
+> package it as a macOS app. There is no physics or audio yet, and the renderer is basic. It runs on macOS (Apple Silicon)
+> only. See the [roadmap](#roadmap).
 
 ## What works today
 
@@ -23,6 +23,7 @@ editor. Games are written in C++ and TypeScript.
 - **Scripts** in TypeScript, attached to entities with a component. They read and change components, with type
   declarations generated from the engine's and the game's own components
 - **C++ game modules:** a shared library with a game's components and systems, loaded by the player and the editor
+- **Input:** keyboard, mouse buttons, cursor movement and scrolling in both C++ and TypeScript
 - **Player:** runs a cooked game, without any editor code
 - **Packaging:** one CMake function builds a signed `.app` that runs without the Vulkan SDK
 
@@ -44,9 +45,10 @@ editor. Games are written in C++ and TypeScript.
 | <img src="docs/images/inspector.png" width="380" alt="Inspector with the mesh dropdown open, listing the cooked meshes"> | <img src="docs/images/delete_prompt.png" width="600" alt="Prompt: Delete Red truck and its 9 descendants?"> |
 | Mesh, texture and script fields list the cooked assets | Deleting an entity that has children asks first |
 
-The sample game as a packaged app. A TypeScript script drives the truck and a C++ component turns its wheels:
+In the packaged sample, use **W/S** to drive forward or reverse and **A/D** to turn. TypeScript drives the truck and a
+C++ component turns its wheels.
 
-<img src="docs/images/sample_app.png" width="600" alt="The sample app's window with the milk truck driving in a circle">
+<img src="docs/images/sample_app.png" width="600" alt="The sample app's window with the milk truck">
 
 The sandbox demos, from first triangle to a full scene:
 
@@ -184,6 +186,39 @@ component, regenerate the declarations with `cmake --build --preset dev-debug --
 
 The app is signed for local use only. To give it to others you need an Apple Developer ID and notarization.
 
+### Input
+
+The player polls the window once per frame. Scripts can read `input` in their constructor and `update`. Names are
+case-sensitive and checked by TypeScript. See [drive.ts](games/sample/assets/scripts/drive.ts) for movement.
+
+```ts
+import { input, type Script } from "gengine";
+
+export default class Controls implements Script {
+    update(): void {
+        if (input.wasPressed("Space")) console.log("Jump");
+        if (input.mouseButtonDown("Right")) console.log(input.mouseDelta());
+    }
+}
+```
+
+In a C++ game module, both `fixed_update` and `update` receive the same read-only frame input. Rebuild older modules
+for version 2 and add the input parameter to both overrides.
+
+```cpp
+// In a GameModule subclass, with gengine/core/log.hh included
+void update(ge::scene::World&, ge::f32, const ge::InputState& input) override {
+    if (input.was_pressed(ge::Key::Space)) ge::Log::info("Jump");
+    if (input.is_down(ge::MouseButton::Right)) {
+        ge::Log::info("Motion {}, {}", input.mouse_delta_x(), input.mouse_delta_y());
+    }
+}
+```
+
+Use held keys for continuous actions. Handle presses, releases and deltas in `update` because a frame can have zero or
+multiple fixed steps. Mouse position is in window points from the top left. Motion stays unbounded during cursor
+capture. Mouse movement and scroll accumulate until the next frame.
+
 ## How it fits together
 
 ```mermaid
@@ -195,6 +230,8 @@ flowchart TD
     game -.->|loaded by| editor
     runtime --> scripting
     scripting --> scene
+    scripting --> platform
+    runtime --> platform
     runtime --> scene
     runtime --> renderer
     scene --> assets
@@ -261,6 +298,7 @@ Tracy 0.15.1 profiler to a running program.
 - [x] ECS, reflection, asset cooker, glTF scenes
 - [x] Editor shell and scene files
 - [x] C++ game module, TypeScript scripting, standalone player, macOS `.app` packaging
+- [x] Keyboard and mouse input for C++ modules and TypeScript scripts
 - [ ] **Next:** Renderer: render graph, PBR, image-based lighting, shadows, HDR and bloom
 - [ ] Core: parallel systems, asset hot reload, binary scenes, gamepads
 - [ ] Gameplay: physics (Jolt), audio (miniaudio), skeletal animation

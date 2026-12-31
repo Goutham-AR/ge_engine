@@ -32,7 +32,7 @@ entity 22cfdf033ba28bc9
     base_color 1 1 1 1
   Spin
     axis 0 -1 0
-    radians_per_second 1
+    radians_per_second 0
 
 entity 6d2d6a081fcd0379
   Name
@@ -71,7 +71,7 @@ entity ade37a235312f108
     base_color 1 1 1 1
   Spin
     axis 0 -1 0
-    radians_per_second 1
+    radians_per_second 0
 
 entity ce259e0392838069
   parent 0848b8daae95c876
