@@ -2,7 +2,11 @@
 
 #include <cstring>
 #include <span>
+#include <utility>
 
+#include "forward_graph.hh"
+#include "gengine/core/assert.hh"
+#include "gengine/core/log.hh"
 #include "gengine/core/profile.hh"
 
 namespace ge::renderer {
@@ -26,11 +30,13 @@ namespace ge::renderer {
 
     static_assert(sizeof(Renderer::GpuObject) == 96);
 
-    Renderer::Renderer(rhi::Device& device) : device_(device) {}
+    Renderer::Renderer(rhi::Device& device, RenderGraph graph) : device_(device), graph_(std::move(graph)) {}
 
     Result<std::unique_ptr<Renderer>> Renderer::create(rhi::Device& device, const std::filesystem::path& shader_dir,
-                                                       rhi::Format color_format) {
-        std::unique_ptr<Renderer> r{new Renderer(device)};  // private constructor: make_unique cannot reach it
+                                                       rhi::Format color_format, GraphTexture color) {
+        auto graph = compile_forward_graph(color);
+        if (!graph) return std::unexpected(std::move(graph.error()));
+        std::unique_ptr<Renderer> r{new Renderer(device, std::move(*graph))};
 
         rhi::PipelineDesc desc{.vertex_spirv = shader_dir / "mesh.vert.spv",
                                .fragment_spirv = shader_dir / "mesh.frag.spv",
@@ -180,7 +186,7 @@ namespace ge::renderer {
         RenderStats stats;
         const rhi::BufferHandle objects = object_buffers_[device_.frame_index() % object_buffers_.size()];
 
-        // Pass 1: pack drawable objects.
+        // Pack drawable objects before recording GPU work.
         packed_.clear();
         draws_.clear();
         for (const RenderObject& object : world.objects) {
@@ -203,8 +209,21 @@ namespace ge::renderer {
             GE_ASSERT(uploaded.has_value(), "renderer: object upload failed");
         }
 
-        // Pass 2: record.
-        cmd.texture_barrier(target.depth, rhi::TextureState::Undefined, rhi::TextureState::DepthAttachment);
+        const std::array textures{target.color, target.depth};
+        auto recorded =
+            graph_.execute(cmd, textures, [&](std::size_t /*pass*/) { record_forward(cmd, target, world, objects); });
+        if (!recorded) {
+            Log::error("renderer: {}", recorded.error().message);
+            stats.skipped += static_cast<u32>(draws_.size());
+        } else {
+            stats.drawn = static_cast<u32>(draws_.size());
+        }
+        return stats;
+    }
+
+    void Renderer::record_forward(rhi::CommandList& cmd, const RenderTarget& target, const RenderWorld& world,
+                                  rhi::BufferHandle objects) const {
+        GE_PROFILE_ZONE("renderer::forward");
         cmd.begin_rendering({.color = {.texture = target.color, .clear = world.clear_color},
                              .depth = rhi::DepthAttachment{.texture = target.depth, .clear = 0.0f},
                              .width = target.width,
@@ -228,7 +247,5 @@ namespace ge::renderer {
             cmd.draw_indexed(draw.mesh->index_count);
         }
         cmd.end_rendering();
-        stats.drawn = static_cast<u32>(draws_.size());
-        return stats;
     }
 }  // namespace ge::renderer

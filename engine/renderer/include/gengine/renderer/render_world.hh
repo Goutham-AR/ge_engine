@@ -29,7 +29,7 @@ namespace ge::renderer {
         std::vector<RenderObject> objects;
     };
 
-    // color must already be in ColorAttachment (it stays there); the renderer owns depth's transitions.
+    // Color follows the boundary states passed to Renderer::create. Depth is discarded and cleared each frame.
     struct RenderTarget {
         rhi::TextureHandle color;
         rhi::TextureHandle depth;  // D32Float, same size as color

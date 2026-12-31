@@ -11,7 +11,8 @@ namespace ge::editor {
         : device_(device), renderer_(std::move(renderer)) {}
 
     Result<std::unique_ptr<Viewport>> Viewport::create(rhi::Device& device, const std::filesystem::path& shader_dir) {
-        auto renderer = renderer::Renderer::create(device, shader_dir, kColorFormat);
+        auto renderer = renderer::Renderer::create(device, shader_dir, kColorFormat,
+                                                   {.final_state = rhi::TextureState::ShaderRead});
         if (!renderer) {
             return std::unexpected(std::move(renderer.error()));
         }
@@ -60,9 +61,6 @@ namespace ge::editor {
         if (!target_.color.valid()) {
             return;
         }
-        // Undefined: the old contents are not needed. The barrier still waits for the previous frame's sampling.
-        cmd.texture_barrier(target_.color, rhi::TextureState::Undefined, rhi::TextureState::ColorAttachment);
         renderer_->render(cmd, target_, world);
-        cmd.texture_barrier(target_.color, rhi::TextureState::ColorAttachment, rhi::TextureState::ShaderRead);
     }
 }  // namespace ge::editor

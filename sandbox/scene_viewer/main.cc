@@ -118,12 +118,8 @@ namespace {
                 ge::Log::info("uploaded {} assets", *synced);
             }
 
-            f.cmd->texture_barrier(f.backbuffer, ge::rhi::TextureState::Undefined,
-                                   ge::rhi::TextureState::ColorAttachment);
             stats_ = renderer_->render(
                 *f.cmd, {.color = f.backbuffer, .depth = depth_, .width = f.width, .height = f.height}, render_world_);
-            f.cmd->texture_barrier(f.backbuffer, ge::rhi::TextureState::ColorAttachment,
-                                   ge::rhi::TextureState::Present);
             if (auto ended = device_->end_frame(); !ended) {
                 fail("end_frame", ended.error());
             }
@@ -197,7 +193,8 @@ namespace {
             if (renderer_format_ != f.backbuffer_format) {
                 // Recreating the renderer drops its uploaded assets; sync_render_assets uploads them again.
                 renderer_.reset();
-                auto renderer = ge::renderer::Renderer::create(*device_, GE_SHADER_DIR, f.backbuffer_format);
+                auto renderer = ge::renderer::Renderer::create(*device_, GE_SHADER_DIR, f.backbuffer_format,
+                                                               {.final_state = ge::rhi::TextureState::Present});
                 if (!renderer) {
                     return std::unexpected(renderer.error());
                 }

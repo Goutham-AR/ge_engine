@@ -9,17 +9,22 @@
 #include "gengine/assets/formats.hh"
 #include "gengine/core/error.hh"
 #include "gengine/core/guid.hh"
+#include "gengine/renderer/render_graph.hh"
 #include "gengine/renderer/render_world.hh"
 #include "gengine/rhi/command_list.hh"
 #include "gengine/rhi/device.hh"
 
 namespace ge::renderer {
-    // Minimal forward renderer (replaced in M5): one draw per object, reverse-Z depth, back faces culled.
+    // Forward renderer: one draw per object, reverse-Z depth, back faces culled.
     class Renderer {
     public:
         // shader_dir holds mesh.{vert,frag}.spv (built from GE_RENDERER_SHADERS). Depth is always D32Float.
+        // By default the caller supplies and receives color in ColorAttachment. Specify the boundary states
+        // to have the graph handle the transitions to presentation, sampling or readback.
         static Result<std::unique_ptr<Renderer>> create(rhi::Device& device, const std::filesystem::path& shader_dir,
-                                                        rhi::Format color_format);
+                                                        rhi::Format color_format,
+                                                        GraphTexture color = {
+                                                            .initial = rhi::TextureState::ColorAttachment});
         ~Renderer();
         Renderer(const Renderer&) = delete;
         Renderer& operator=(const Renderer&) = delete;
@@ -59,9 +64,12 @@ namespace ge::renderer {
             bool mirrored = false;  // the world matrix reverses the winding
         };
 
-        explicit Renderer(rhi::Device& device);
+        Renderer(rhi::Device& device, RenderGraph graph);
+        void record_forward(rhi::CommandList& cmd, const RenderTarget& target, const RenderWorld& world,
+                            rhi::BufferHandle objects) const;
 
         rhi::Device& device_;
+        RenderGraph graph_;
         rhi::PipelineHandle pipeline_;
         rhi::PipelineHandle mirrored_pipeline_;  // same state, clockwise front faces
         rhi::SamplerHandle sampler_;

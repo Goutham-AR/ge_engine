@@ -42,7 +42,8 @@ namespace {
             auto created = rhi::vulkan::create_device({.enable_validation = true});
             REQUIRE_MESSAGE(created.has_value(), (created ? "" : created.error().message));
             device = std::move(*created);
-            auto r = Renderer::create(*device, shader_dir(), rhi::Format::RGBA8Unorm);
+            auto r = Renderer::create(*device, shader_dir(), rhi::Format::RGBA8Unorm,
+                                      {.final_state = rhi::TextureState::TransferSrc});
             REQUIRE_MESSAGE(r.has_value(), (r ? "" : r.error().message));
             renderer = std::move(*r);
             auto color =
@@ -82,9 +83,7 @@ namespace {
         RenderStats draw(const RenderWorld& world) {
             RenderStats stats;
             auto submitted = device->submit_immediate([&](rhi::CommandList& cmd) {
-                cmd.texture_barrier(target.color, rhi::TextureState::Undefined, rhi::TextureState::ColorAttachment);
                 stats = renderer->render(cmd, target, world);
-                cmd.texture_barrier(target.color, rhi::TextureState::ColorAttachment, rhi::TextureState::TransferSrc);
                 cmd.copy_texture_to_buffer(target.color, readback);
             });
             REQUIRE(submitted.has_value());

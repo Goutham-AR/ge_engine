@@ -73,10 +73,8 @@ namespace ge::player {
             Log::error("asset {}: {}", to_string(failure.guid), failure.error.message);
         }
 
-        f.cmd->texture_barrier(f.backbuffer, rhi::TextureState::Undefined, rhi::TextureState::ColorAttachment);
         stats_ = renderer_->render(
             *f.cmd, {.color = f.backbuffer, .depth = depth_, .width = f.width, .height = f.height}, render_world_);
-        f.cmd->texture_barrier(f.backbuffer, rhi::TextureState::ColorAttachment, rhi::TextureState::Present);
         if (auto ended = device_->end_frame(); !ended) {
             fail("end_frame", ended.error());
         }
@@ -100,7 +98,8 @@ namespace ge::player {
         if (renderer_format_ != frame.backbuffer_format) {
             // A new renderer has no assets; asset_sync_ uploads them again.
             renderer_.reset();
-            auto renderer = renderer::Renderer::create(*device_, config_.shaders, frame.backbuffer_format);
+            auto renderer = renderer::Renderer::create(*device_, config_.shaders, frame.backbuffer_format,
+                                                       {.final_state = rhi::TextureState::Present});
             if (!renderer) {
                 return std::unexpected(renderer.error());
             }

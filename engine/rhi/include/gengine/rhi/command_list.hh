@@ -19,7 +19,7 @@ namespace ge::rhi {
         CommandList(CommandList&&) = delete;
         CommandList& operator=(CommandList&&) = delete;
 
-        // The only explicit barrier API until the M5 render graph owns synchronisation.
+        // Whole-texture transition outside a rendering scope. Undefined discards the old contents.
         virtual void texture_barrier(TextureHandle texture, TextureState from, TextureState to) = 0;
 
         // Copies `size` bytes from the start of src to the start of dst (TransferSrc / TransferDst usage). The copy is

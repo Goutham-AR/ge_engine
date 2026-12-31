@@ -31,8 +31,8 @@ editor. Games are written in C++ and TypeScript.
 
 - **Rendering layer (RHI):** API-neutral interface with a Vulkan 1.3 backend: dynamic rendering, synchronization2,
   bindless resources, two frames in flight and deferred resource destruction
-- **Renderer:** a deliberately minimal forward pass (one light, textures, base colour, reverse-Z depth). PBR and shadows
-  come later
+- **Renderer:** a render graph schedules passes and texture transitions. The forward pass uses one light, textures,
+  base colour and reverse-Z depth. PBR and shadows come later
 - **Scene:** archetype ECS with contiguous component columns, a transform hierarchy, and a readable text scene format
 - **Assets:** a command-line cooker that turns glTF, PNG, scene and TypeScript files into binary assets, referenced by GUID
 - **Core:** in-house math library, reflection, logging, and `std::expected` errors instead of exceptions in engine APIs
@@ -247,13 +247,21 @@ Dependencies only point downwards. The renderer knows nothing about the ECS: eac
 into a plain "render world" that the renderer draws. No Vulkan type appears in the `rhi` headers, so other backends can be
 added behind the same interface.
 
+The [render graph](engine/renderer/include/gengine/renderer/render_graph.hh) compiles once when the renderer is
+created. Each pass declares which textures it reads or writes. The compiler orders producers before readers, tracks
+each texture's first and last use and plans RHI barriers. A texture can have one writer and multiple readers.
+
+Each frame the caller supplies the actual color and depth textures. The forward pass clears both, draws the scene
+and leaves color ready for presentation in the player and scene viewer, sampling in the editor, or readback in
+renderer tests. The caller owns texture allocation and resizing.
+
 | Folder | Contents |
 |---|---|
 | `engine/core` | Math, reflection, errors, logging, GUIDs, file I/O |
 | `engine/platform` | Window, input and native file dialogs |
 | `engine/rhi`, `engine/rhi_vulkan` | Rendering interface and its Vulkan backend |
 | `engine/assets` | Cooked asset formats and loading |
-| `engine/renderer` | Draws a render world |
+| `engine/renderer` | Render graph and forward pass for a render world |
 | `engine/scene` | ECS, components, hierarchy, scene files |
 | `engine/scripting` | Runs scripts in QuickJS, and writes their type declarations |
 | `engine/runtime` | Application loop, game modules, and the bridge from scene to renderer |
@@ -299,7 +307,8 @@ Tracy 0.15.1 profiler to a running program.
 - [x] Editor shell and scene files
 - [x] C++ game module, TypeScript scripting, standalone player, macOS `.app` packaging
 - [x] Keyboard and mouse input for C++ modules and TypeScript scripts
-- [ ] **Next:** Renderer: render graph, PBR, image-based lighting, shadows, HDR and bloom
+- [x] Render graph and forward pass migration
+- [ ] **Next:** Renderer: PBR, image-based lighting, shadows, HDR and bloom
 - [ ] Core: parallel systems, asset hot reload, binary scenes, gamepads
 - [ ] Gameplay: physics (Jolt), audio (miniaudio), skeletal animation
 - [ ] Editor: gizmos, undo/redo, asset browser, play in editor, prefabs

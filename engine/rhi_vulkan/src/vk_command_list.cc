@@ -45,7 +45,7 @@ namespace ge::rhi::vulkan {
     }
 
     void VulkanCommandList::transfer_barrier() {
-        // texture_barrier is the only explicit barrier API until the M5 render graph, so a copy orders itself
+        // There is no explicit buffer barrier API, so a copy orders itself
         // before everything recorded after it (reads and writes of either resource).
         const VkMemoryBarrier2 barrier{.sType = VK_STRUCTURE_TYPE_MEMORY_BARRIER_2,
                                        .srcStageMask = VK_PIPELINE_STAGE_2_ALL_TRANSFER_BIT,
